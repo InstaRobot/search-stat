@@ -1,0 +1,8 @@
+{
+  "totalCount": "9007199254740991",
+  "results": [{"phrase": "мобильная связь", "count": "12"}],
+  "associations": [
+    {"phrase": "Мобильная связь", "count": "35"},
+    {"phrase": "тариф", "count": "0"}
+  ]
+}

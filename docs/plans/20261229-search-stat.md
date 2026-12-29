@@ -166,14 +166,14 @@ FR-007 · E2 · 4 ч · [02-tech-spec.md §4.2](../discovery/2026-12-29-search-s
 
 FR-008 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Проверить numPhrases как строку и не складывать results с associations. Закрыть случай расхождения числа при нескольких основаниях.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Отправлять один POST на уникальную исходную фразу. Различать общий охват, results и associations, сохранять происхождение и строковые int64. (source: T-108)
-- [ ] Verify: AC-008-1: Given топ и ассоциации содержат одну фразу с разными основаниями. When строится набор идей. Then обе ссылки на источник сохранены, числа не складываются. (test: internal/wordstat/top_test.go)
-- [ ] Verify: AC-008-2: Given count отрицателен или некорректен. When выполнен сценарий «Топ и ассоциации». Then invalid_provider_data вместо нуля. (test: internal/wordstat/top_test.go)
-- [ ] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Отправлять один POST на уникальную исходную фразу. Различать общий охват, results и associations, сохранять происхождение и строковые int64. (source: T-108)
+- [x] Verify: AC-008-1: Given топ и ассоциации содержат одну фразу с разными основаниями. When строится набор идей. Then обе ссылки на источник сохранены, числа не складываются. (test: internal/wordstat/top_test.go)
+- [x] Verify: AC-008-2: Given count отрицателен или некорректен. When выполнен сценарий «Топ и ассоциации». Then invalid_provider_data вместо нуля. (test: internal/wordstat/top_test.go)
+- [x] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 9: Быстрая проверка для статьи
 

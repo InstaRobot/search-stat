@@ -29,6 +29,7 @@ func (m *Market) Descendant(id string) (string, bool) {
 }
 
 type Call struct {
+	tops    sync.Map // model.RequestKey -> topLookup, scoped to this call
 	send    func(budget.Method, []byte) ([]byte, *provider.Failure)
 	resolve func() (*Market, *provider.Failure)
 	folder  string
