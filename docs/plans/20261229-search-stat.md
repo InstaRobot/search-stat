@@ -285,14 +285,14 @@ FR-014 · E2 · 4 ч · [02-tech-spec.md §5.1](../discovery/2026-12-29-search-s
 
 FR-015 · E2 · 4 ч · [02-tech-spec.md §5.1](../discovery/2026-12-29-search-stat/02-tech-spec.md). Проверить единичный всплеск, два июля с коэффициентом 24/13, равные пики, нулевой год и пропуск.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/analysis` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Сравнить одинаковые месяцы двух полных циклов. Отдельно выводить месяц пика, коэффициент и достаточность данных. (source: T-115)
-- [ ] Verify: AC-015-1: Given в двух годовых окнах пик июля 200 при остальных месяцах 100. When вычислена сезонность. Then июль проходит порог обоих лет. (test: internal/analysis/season_test.go)
-- [ ] Verify: AC-015-2: Given всплеск только в одном году или истории 23 месяца. When выполнен сценарий «Повторяющийся сезон». Then нет подтверждённого сезона. (test: internal/analysis/season_test.go)
-- [ ] Повторить `go test -count=1 ./internal/analysis` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/analysis` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Сравнить одинаковые месяцы двух полных циклов. Отдельно выводить месяц пика, коэффициент и достаточность данных. (source: T-115)
+- [x] Verify: AC-015-1: Given в двух годовых окнах пик июля 200 при остальных месяцах 100. When вычислена сезонность. Then июль проходит порог обоих лет. (test: internal/analysis/season_test.go)
+- [x] Verify: AC-015-2: Given всплеск только в одном году или истории 23 месяца. When выполнен сценарий «Повторяющийся сезон». Then нет подтверждённого сезона. (test: internal/analysis/season_test.go)
+- [x] Повторить `go test -count=1 ./internal/analysis` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 16: Объяснимое ранжирование
 

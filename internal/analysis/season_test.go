@@ -1,0 +1,75 @@
+package analysis
+
+import (
+	"testing"
+	"time"
+
+	"github.com/InstaRobot/search-stat/internal/model"
+)
+
+func seasonHistory() (Windows, []model.Point) {
+	end := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	w, _ := NewWindows(end, 3)
+	points := make([]model.Point, 24)
+	for i := range points {
+		points[i] = monthPoint(end.AddDate(0, i-24, 0).Format(time.DateOnly), 100)
+	}
+	return w, points
+}
+
+func TestRecurringJuly(t *testing.T) {
+	w, p := seasonHistory()
+	*p[7].Count = 200
+	single := w.Season(p)
+	checkNumber(t, single.SeasonIndex, 1)
+	if single.PeakMonth != nil {
+		t.Fatal(single)
+	}
+	*p[19].Count = 200
+	p = append(p, monthPoint("2026-12-01", 9999), monthPoint("2024-11-01", 9999))
+	p[0], p[19] = p[19], p[0]
+	repeated := w.Season(p)
+	checkNumber(t, repeated.SeasonIndex, 24.0/13)
+	checkNumber(t, repeated.PeakMonth, 7)
+}
+
+func TestSeasonThresholdAndTie(t *testing.T) {
+	w, p := seasonHistory()
+	// December comes first in each window, but January wins a calendar tie.
+	for _, offset := range []int{0, 12} {
+		*p[offset].Count = 150
+		*p[offset+1].Count = 150
+		*p[offset+2].Count = 0
+	}
+	s := w.Season(p)
+	checkNumber(t, s.SeasonIndex, 1.5)
+	checkNumber(t, s.PeakMonth, 1)
+	*p[12].Count = 151
+	*p[13].Count = 151
+	*p[14].Count = 10
+	s = w.Season(p)
+	checkNumber(t, s.SeasonIndex, 151.0/101)
+	if s.PeakMonth != nil {
+		t.Fatal(s)
+	}
+}
+
+func TestUnknownSeason(t *testing.T) {
+	w, p := seasonHistory()
+	unknown := func(points []model.Point) {
+		t.Helper()
+		if s := w.Season(points); s.PeakMonth != nil || s.SeasonIndex != nil {
+			t.Fatal(s)
+		}
+	}
+	unknown(p[1:])
+	p[5].Count = nil
+	unknown(p)
+	p[5] = p[6]
+	unknown(p)
+	w, p = seasonHistory()
+	for _, point := range p[12:] {
+		*point.Count = 0
+	}
+	unknown(p)
+}
