@@ -421,14 +421,14 @@ FR-022 · E4 · 4 ч · [03-architecture.md §9](../discovery/2026-12-29-search-
 
 FR-023 · E4 · 4 ч · [22-test-strategy.md §15](../discovery/2026-12-29-search-stat/22-test-strategy.md). Управляемые дедлайны и барьер для параллельных агентов. Проверить освобождение резерва и отсутствие повторных отправок.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./tests/integration` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Сценарии сетевых ошибок, недоступной страны, пропусков истории, дедлайна, дубликатов и исчерпания бюджета на поддельных ответах. (source: T-123)
-- [ ] Verify: AC-023-1: Given два агента с разными фильтрами. When параллельно вызывают подбор. Then расход и набор кандидатов изолированы, обращения ограничены глобально. (test: tests/integration/faults_test.go)
-- [ ] Verify: AC-023-2: Given достигнут deadline при частичной выдаче. When выполнен сценарий «Контроль бюджетов и неполных данных». Then возвращены готовые данные, фоновой очереди нет. (test: tests/integration/faults_test.go)
-- [ ] Повторить `go test -count=1 ./tests/integration` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./tests/integration` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Сценарии сетевых ошибок, недоступной страны, пропусков истории, дедлайна, дубликатов и исчерпания бюджета на поддельных ответах. (source: T-123)
+- [x] Verify: AC-023-1: Given два агента с разными фильтрами. When параллельно вызывают подбор. Then расход и набор кандидатов изолированы, обращения ограничены глобально. (test: tests/integration/faults_test.go)
+- [x] Verify: AC-023-2: Given достигнут deadline при частичной выдаче. When выполнен сценарий «Контроль бюджетов и неполных данных». Then возвращены готовые данные, фоновой очереди нет. (test: tests/integration/faults_test.go)
+- [x] Повторить `go test -count=1 ./tests/integration` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 24: Сквозная проверка
 

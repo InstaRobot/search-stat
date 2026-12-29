@@ -38,6 +38,13 @@ func NewClient(key string) *Client {
 	return &Client{wordstat: newHTTP(), rss: newHTTP(), limits: processLimits, key: key}
 }
 
+// NewClientWithTransport replaces only HTTP I/O, retaining process-wide limits.
+func NewClientWithTransport(key string, transport http.RoundTripper) *Client {
+	c := NewClient(key)
+	c.wordstat.Transport, c.rss.Transport = transport, transport
+	return c
+}
+
 func newHTTP() *http.Client {
 	return &http.Client{
 		Transport:     &http.Transport{IdleConnTimeout: 90 * time.Second},
