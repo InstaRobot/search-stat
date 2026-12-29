@@ -387,14 +387,14 @@ FR-020 · E3 · 4 ч · [03-architecture.md §6](../discovery/2026-12-29-search-
 
 FR-021 · E3 · 5 ч · [06-api-contracts.md §1](../discovery/2026-12-29-search-stat/06-api-contracts.md). Подключить github.com/modelcontextprotocol/go-sdk@v1.9.1. Импортировать схему из contracts/tools.json в пакет и проверять отсутствие расхождений. Тестировать оба протокола.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/mcpserver` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Включить Streamable HTTP с проверкой доступа, типизированными обработчиками и одинаковыми схемами для всех клиентов. Использовать опубликованный контракт. (source: T-121)
-- [ ] Verify: AC-021-1: Given два клиента используют поддерживаемые ревизии. When получают список и запрашивают одинаковую метрику. Then доступно шесть инструментов и одинаковые данные на фикстурах. (test: internal/mcpserver/tools_test.go)
-- [ ] Verify: AC-021-2: Given аргумент вне схемы. When выполнен сценарий «Протокол и схемы». Then ошибка протокола или инструмента до внешнего вызова. (test: internal/mcpserver/tools_test.go)
-- [ ] Повторить `go test -count=1 ./internal/mcpserver` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/mcpserver` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Включить Streamable HTTP с проверкой доступа, типизированными обработчиками и одинаковыми схемами для всех клиентов. Использовать опубликованный контракт. (source: T-121)
+- [x] Verify: AC-021-1: Given два клиента используют поддерживаемые ревизии. When получают список и запрашивают одинаковую метрику. Then доступно шесть инструментов и одинаковые данные на фикстурах. (test: internal/mcpserver/tools_test.go)
+- [x] Verify: AC-021-2: Given аргумент вне схемы. When выполнен сценарий «Протокол и схемы». Then ошибка протокола или инструмента до внешнего вызова. (test: internal/mcpserver/tools_test.go)
+- [x] Повторить `go test -count=1 ./internal/mcpserver` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 22: Готовность процесса
 
