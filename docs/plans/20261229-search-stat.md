@@ -457,14 +457,14 @@ FR-024 · E5 · 5 ч · [22-test-strategy.md §10](../discovery/2026-12-29-searc
 
 FR-025 · E5 · 4 ч · [12-dev-runbook.md §9](../discovery/2026-12-29-search-stat/12-dev-runbook.md). Взять Dockerfile и .dockerignore из 00-bootstrap. Проверить два запуска одного image id и отрицательный сценарий. Выполнить sh scripts/container-smoke.sh.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `sh scripts/container-smoke.sh` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Перенести заготовки из комплекта. Проверить запуск с двумя конфигурациями, без сети поставщиков и секретов образа. Убирать только тестовые ресурсы. (source: T-125)
-- [ ] Verify: AC-025-1: Given один образ запущен с двумя наборами параметров. When проверены health и авторизация. Then оба запуска работают без пересборки, UID непривилегированный. (test: scripts/container-smoke.sh)
-- [ ] Verify: AC-025-2: Given ключи отсутствуют. When выполнен сценарий «Переносимый образ». Then процесс завершён до обработки запросов. (test: scripts/container-smoke.sh)
-- [ ] Повторить `sh scripts/container-smoke.sh` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `sh scripts/container-smoke.sh` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Перенести заготовки из комплекта. Проверить запуск с двумя конфигурациями, без сети поставщиков и секретов образа. Убирать только тестовые ресурсы. (source: T-125)
+- [x] Verify: AC-025-1: Given один образ запущен с двумя наборами параметров. When проверены health и авторизация. Then оба запуска работают без пересборки, UID непривилегированный. (test: scripts/container-smoke.sh)
+- [x] Verify: AC-025-2: Given ключи отсутствуют. When выполнен сценарий «Переносимый образ». Then процесс завершён до обработки запросов. (test: scripts/container-smoke.sh)
+- [x] Повторить `sh scripts/container-smoke.sh` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 26: Готовность к приёмке
 
