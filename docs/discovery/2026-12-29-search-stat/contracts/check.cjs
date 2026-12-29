@@ -1,0 +1,68 @@
+// Offline discovery checks. Ajv 8 with 2020-12 support.
+const assert = require('node:assert/strict')
+const Ajv = require('ajv/dist/2020')
+const ajv = new Ajv({strict: false, allErrors: true})
+const {tools} = require('./tools.json')
+const {cases, invalid, synthetic} = require('./examples.json')
+assert.equal(synthetic, true)
+const registry = new Map()
+for (const {name, inputSchema, outputSchema} of tools) {
+  assert(!registry.has(name))
+  assert(ajv.validateSchema(inputSchema))
+  assert(ajv.validateSchema(outputSchema))
+  registry.set(name, [ajv.compile(inputSchema), ajv.compile(outputSchema)])
+}
+assert.equal(registry.size, 6)
+for (const [name, [input, output]] of registry) {
+  const examples = cases.filter(x => x.tool === name)
+  const negatives = invalid.filter(x => x.tool === name)
+  assert(examples.some(x => x.result.status === 'ok'))
+  assert(examples.some(x => x.result.status === 'error'))
+  assert(negatives.length > 0)
+  for (const row of negatives) assert(!input(row.arguments), name)
+  for (const {arguments: args, result: r} of examples) {
+    assert(input(args), name + ajv.errorsText(input.errors))
+    assert(output(r), name + ajv.errorsText(output.errors))
+    assert(!output({...r, status: 'partial', issues: []}))
+    assert(!output({...r, usage: null}))
+    assert.equal(args.market, r.market)
+    const u = r.usage
+    assert.equal(u.top + u.dynamics + u.distribution, u.paid_calls)
+    assert.equal(2 * (u.top + u.dynamics) + 5 * u.distribution, u.estimated_kopecks)
+    assert(u.estimated_kopecks <= (args.budget_kopecks ?? Infinity))
+    assert.equal(u.remaining_kopecks, args.budget_kopecks == null ? null : args.budget_kopecks - u.estimated_kopecks)
+    if (name === 'google_trending_now') assert.equal(u.paid_calls, 0)
+    if (args.match === 'exact' && r.status === 'ok') {
+      assert.deepEqual(r.rows.map(row => row.phrase), args.phrases)
+      assert.equal(u.top, new Set(args.phrases).size)
+      assert.equal(u.dynamics + u.rss, 0)
+    }
+    if (!r.rankings) continue
+    if (r.coverage.rss_selected > 0) {
+      assert(args.include_google_trends && u.rss === 1)
+      assert(r.candidates.some(c => c.origins.some(o => o.kind === 'rss')))
+      for (const c of r.candidates) {
+        assert(c.origins.some(o => o.kind !== 'rss' && o.count === c.count_30d))
+      }
+    }
+    const ids = new Set(r.candidates.map(c => c.id))
+    assert.equal(ids.size, r.candidates.length)
+    for (const ranking of Object.values(r.rankings)) {
+      assert(ranking.every(id => ids.has(id)))
+      assert.equal(new Set(ranking).size, ranking.length)
+    }
+    const max = Math.max(...r.candidates.map(c => c.count_30d))
+    for (const c of r.candidates) {
+      const m = c.changes
+      assert.equal(m.delta_previous, m.recent - m.previous)
+      assert.equal(m.delta_year, m.recent - m.year_ago)
+      assert.equal(m.change_pct, 100 * m.delta_previous / m.previous)
+      assert.equal(m.yoy_pct, 100 * m.delta_year / m.year_ago)
+      const v = Math.log1p(c.count_30d) / Math.log1p(max)
+      const g = Math.min(1, Math.max(0, m.change_pct / 100))
+      assert.equal(c.score, Number((100 * (r.volume_weight * v + (1 - r.volume_weight) * g)).toFixed(2)))
+    }
+  }
+}
+assert([...cases, ...invalid].every(x => registry.has(x.tool)))
+console.log('OK', tools.length * 2, 'schemas,', cases.length, 'vectors,', invalid.length, 'invalid inputs,', cases.length * 2, 'invalid outputs')

@@ -1,0 +1,1238 @@
+{
+  "synthetic": true,
+  "cases": [
+    {
+      "tool": "search_capabilities",
+      "arguments": {
+        "market": "RU"
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 1,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "capabilities": [
+          {
+            "source": "yandex_wordstat",
+            "configured": true,
+            "market_supported": true,
+            "metrics": [
+              "ideas",
+              "count_30d",
+              "history",
+              "regions"
+            ],
+            "evidence": "tree",
+            "devices": [
+              "all",
+              "desktop",
+              "phone",
+              "tablet"
+            ],
+            "constraints": [
+              "monthly_weekly_plus_only",
+              "one_market_per_call"
+            ],
+            "data_confirmed": null
+          },
+          {
+            "source": "google_trends_rss",
+            "configured": true,
+            "market_supported": true,
+            "metrics": [
+              "trending_now"
+            ],
+            "evidence": "rss",
+            "devices": [],
+            "constraints": [
+              "trending_only",
+              "no_monthly_volume"
+            ],
+            "data_confirmed": true
+          }
+        ]
+      }
+    },
+    {
+      "tool": "keyword_ideas",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет"
+        ],
+        "limit": 1
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 1,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 1,
+          "estimated_kopecks": 2,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "items": [
+          {
+            "phrase": "мобильный интернет",
+            "origins": [
+              {
+                "kind": "results",
+                "parent": "интернет",
+                "count": 12400,
+                "matched_term": null,
+                "approx_traffic": null
+              }
+            ],
+            "count_30d": 12400
+          }
+        ]
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "market": "RU",
+        "phrases": [
+          "мобильный интернет"
+        ],
+        "window": "rolling_30d",
+        "match": "exact"
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 1,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 1,
+          "estimated_kopecks": 2,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "rows": [
+          {
+            "phrase": "мобильный интернет",
+            "expression": "\"[!мобильный !интернет]\"",
+            "match": "exact",
+            "window": "rolling_30d",
+            "count_30d": 810,
+            "points": [],
+            "reason": null
+          }
+        ],
+        "period": null,
+        "range": null
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "market": "RU",
+        "phrases": [
+          "мобильный интернет"
+        ],
+        "window": "history",
+        "period": "month",
+        "from": "2026-11-01",
+        "to": "2026-11-30"
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 0,
+          "dynamics": 1,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 1,
+          "estimated_kopecks": 2,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "period": "month",
+        "range": {
+          "from": "2026-11-01",
+          "to": "2026-11-30"
+        },
+        "rows": [
+          {
+            "phrase": "мобильный интернет",
+            "expression": "мобильный интернет",
+            "match": "broad",
+            "window": "history",
+            "count_30d": null,
+            "points": [
+              {
+                "date": "2026-11-01",
+                "count": 11000,
+                "share": 0.002
+              }
+            ],
+            "reason": null
+          }
+        ]
+      }
+    },
+    {
+      "tool": "keyword_regions",
+      "arguments": {
+        "market": "RU",
+        "phrase": "мобильный интернет",
+        "level": "cities"
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 1,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 1,
+          "estimated_kopecks": 5,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "phrase": "мобильный интернет",
+        "level": "cities",
+        "items": [
+          {
+            "region_id": "213",
+            "label": "Москва",
+            "count_30d": 620,
+            "share": 0.002,
+            "affinity_index": 1.1
+          }
+        ]
+      }
+    },
+    {
+      "tool": "google_trending_now",
+      "arguments": {
+        "market": "RS"
+      },
+      "result": {
+        "market": "RS",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 1,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "source": "google_trends_rss",
+        "items": [
+          {
+            "title": "концерт",
+            "published_at": "2026-12-29T16:00:00Z",
+            "approx_traffic": "100+"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "topic_candidates",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет в турции"
+        ],
+        "max_depth": 1,
+        "history_limit": 2,
+        "result_limit": 2,
+        "budget_kopecks": 6,
+        "include_google_trends": false
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 1,
+          "dynamics": 2,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 3,
+          "estimated_kopecks": 6,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": 0
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "periods": {
+          "recent": {
+            "from": "2026-09-01",
+            "to": "2026-11-30"
+          },
+          "previous": {
+            "from": "2026-06-01",
+            "to": "2026-08-31"
+          },
+          "year_ago": {
+            "from": "2025-09-01",
+            "to": "2025-11-30"
+          }
+        },
+        "candidates": [
+          {
+            "id": "a",
+            "phrase": "мобильный интернет в турции",
+            "origins": [
+              {
+                "kind": "results",
+                "parent": "интернет в турции",
+                "count": 12400,
+                "matched_term": null,
+                "approx_traffic": null
+              }
+            ],
+            "depth": 1,
+            "count_30d": 12400,
+            "changes": {
+              "recent": 36000,
+              "previous": 45000,
+              "year_ago": 36000,
+              "change_pct": -20,
+              "yoy_pct": 0,
+              "delta_previous": -9000,
+              "delta_year": 0
+            },
+            "peak_month": null,
+            "season_index": 1,
+            "score": 50,
+            "reasons": [
+              "popular"
+            ],
+            "history": "ready"
+          },
+          {
+            "id": "b",
+            "phrase": "как установить esim для турции",
+            "origins": [
+              {
+                "kind": "associations",
+                "parent": "интернет в турции",
+                "count": 1800,
+                "matched_term": null,
+                "approx_traffic": null
+              }
+            ],
+            "depth": 1,
+            "count_30d": 1800,
+            "changes": {
+              "recent": 4500,
+              "previous": 3000,
+              "year_ago": 2250,
+              "change_pct": 50,
+              "yoy_pct": 100,
+              "delta_previous": 1500,
+              "delta_year": 2250
+            },
+            "peak_month": null,
+            "season_index": 1,
+            "score": 64.76,
+            "reasons": [
+              "popular",
+              "growing"
+            ],
+            "history": "ready"
+          }
+        ],
+        "rankings": {
+          "popular": [
+            "a",
+            "b"
+          ],
+          "growing": [
+            "b"
+          ],
+          "seasonal": [],
+          "overall": [
+            "b",
+            "a"
+          ]
+        },
+        "coverage": {
+          "found": 2,
+          "admitted": 2,
+          "history_attempted": 2,
+          "history_complete": 2,
+          "unverified": 0,
+          "rss_selected": 0
+        },
+        "stop_reasons": [
+          "max_depth"
+        ],
+        "comparison": "previous",
+        "volume_weight": 0.5
+      }
+    },
+    {
+      "tool": "topic_candidates",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет в турции"
+        ],
+        "max_depth": 1,
+        "history_limit": 2,
+        "result_limit": 2,
+        "budget_kopecks": 6,
+        "include_google_trends": true
+      },
+      "result": {
+        "market": "RU",
+        "status": "partial",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "provider_timeout",
+            "source": "google_trends_rss",
+            "message": "Лента недоступна. Рейтинги рассчитаны по Wordstat.",
+            "index": null,
+            "retryable": true
+          }
+        ],
+        "usage": {
+          "top": 1,
+          "dynamics": 2,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 1,
+          "paid_calls": 3,
+          "estimated_kopecks": 6,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": 0
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "periods": {
+          "recent": {
+            "from": "2026-09-01",
+            "to": "2026-11-30"
+          },
+          "previous": {
+            "from": "2026-06-01",
+            "to": "2026-08-31"
+          },
+          "year_ago": {
+            "from": "2025-09-01",
+            "to": "2025-11-30"
+          }
+        },
+        "candidates": [
+          {
+            "id": "a",
+            "phrase": "мобильный интернет в турции",
+            "origins": [
+              {
+                "kind": "results",
+                "parent": "интернет в турции",
+                "count": 12400,
+                "matched_term": null,
+                "approx_traffic": null
+              }
+            ],
+            "depth": 1,
+            "count_30d": 12400,
+            "changes": {
+              "recent": 36000,
+              "previous": 45000,
+              "year_ago": 36000,
+              "change_pct": -20,
+              "yoy_pct": 0,
+              "delta_previous": -9000,
+              "delta_year": 0
+            },
+            "peak_month": null,
+            "season_index": 1,
+            "score": 50,
+            "reasons": [
+              "popular"
+            ],
+            "history": "ready"
+          },
+          {
+            "id": "b",
+            "phrase": "как установить esim для турции",
+            "origins": [
+              {
+                "kind": "associations",
+                "parent": "интернет в турции",
+                "count": 1800,
+                "matched_term": null,
+                "approx_traffic": null
+              }
+            ],
+            "depth": 1,
+            "count_30d": 1800,
+            "changes": {
+              "recent": 4500,
+              "previous": 3000,
+              "year_ago": 2250,
+              "change_pct": 50,
+              "yoy_pct": 100,
+              "delta_previous": 1500,
+              "delta_year": 2250
+            },
+            "peak_month": null,
+            "season_index": 1,
+            "score": 64.76,
+            "reasons": [
+              "popular",
+              "growing"
+            ],
+            "history": "ready"
+          }
+        ],
+        "rankings": {
+          "popular": [
+            "a",
+            "b"
+          ],
+          "growing": [
+            "b"
+          ],
+          "seasonal": [],
+          "overall": [
+            "b",
+            "a"
+          ]
+        },
+        "coverage": {
+          "found": 2,
+          "admitted": 2,
+          "history_attempted": 2,
+          "history_complete": 2,
+          "unverified": 0,
+          "rss_selected": 0
+        },
+        "stop_reasons": [
+          "max_depth"
+        ],
+        "comparison": "previous",
+        "volume_weight": 0.5
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "market": "RU",
+        "phrases": [
+          "мобильный интернет"
+        ],
+        "window": "rolling_30d",
+        "match": "exact",
+        "source": "google_trends_rss"
+      },
+      "result": {
+        "market": "RU",
+        "status": "error",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "unsupported_metric",
+            "source": "google_trends_rss",
+            "message": "Тренды не содержат месячной частотности.",
+            "index": null,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 0,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        }
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "market": "RU",
+        "phrases": [
+          "мобильный интернет"
+        ],
+        "window": "rolling_30d",
+        "match": "exact"
+      },
+      "result": {
+        "market": "RU",
+        "status": "partial",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "no_exact_match",
+            "source": "yandex_wordstat",
+            "message": "Нет строки с точным совпадением.",
+            "index": 0,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 1,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 1,
+          "estimated_kopecks": 2,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "rows": [
+          {
+            "phrase": "мобильный интернет",
+            "expression": "\"[!мобильный !интернет]\"",
+            "match": "exact",
+            "window": "rolling_30d",
+            "count_30d": null,
+            "points": [],
+            "reason": "no_exact_match"
+          }
+        ],
+        "period": null,
+        "range": null
+      }
+    },
+    {
+      "tool": "search_capabilities",
+      "arguments": {
+        "market": "RU"
+      },
+      "result": {
+        "market": "RU",
+        "status": "error",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "not_configured",
+            "source": "service",
+            "message": "Источник выключен.",
+            "index": null,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 0,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        }
+      }
+    },
+    {
+      "tool": "keyword_ideas",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет"
+        ],
+        "limit": 1
+      },
+      "result": {
+        "market": "RU",
+        "status": "error",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "not_configured",
+            "source": "service",
+            "message": "Источник выключен.",
+            "index": null,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 0,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        }
+      }
+    },
+    {
+      "tool": "keyword_regions",
+      "arguments": {
+        "market": "RU",
+        "phrase": "мобильный интернет",
+        "level": "cities"
+      },
+      "result": {
+        "market": "RU",
+        "status": "error",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "not_configured",
+            "source": "service",
+            "message": "Источник выключен.",
+            "index": null,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 0,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        }
+      }
+    },
+    {
+      "tool": "google_trending_now",
+      "arguments": {
+        "market": "RS"
+      },
+      "result": {
+        "market": "RS",
+        "status": "error",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "not_configured",
+            "source": "google_trends_rss",
+            "message": "Источник выключен.",
+            "index": null,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 0,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        }
+      }
+    },
+    {
+      "tool": "topic_candidates",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет в турции"
+        ],
+        "max_depth": 1,
+        "history_limit": 2,
+        "result_limit": 2,
+        "budget_kopecks": 6,
+        "include_google_trends": false
+      },
+      "result": {
+        "market": "RU",
+        "status": "error",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "not_configured",
+            "source": "service",
+            "message": "Источник выключен.",
+            "index": null,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 0,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": 6
+        }
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "market": "RU",
+        "phrases": [
+          "мобильный интернет"
+        ],
+        "window": "rolling_30d",
+        "match": "exact",
+        "budget_kopecks": 0
+      },
+      "result": {
+        "market": "RU",
+        "status": "error",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "budget_exhausted",
+            "source": "service",
+            "index": 0,
+            "message": "Бюджет исчерпан до отправки запроса.",
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 0,
+          "rss": 0,
+          "paid_calls": 0,
+          "estimated_kopecks": 0,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": 0
+        }
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "market": "RU",
+        "phrases": [
+          "мобильный интернет"
+        ],
+        "window": "history",
+        "period": "month",
+        "from": "2026-10-01",
+        "to": "2026-11-30"
+      },
+      "result": {
+        "market": "RU",
+        "status": "partial",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [
+          {
+            "code": "missing_period",
+            "source": "yandex_wordstat",
+            "message": "Пропущен октябрь.",
+            "index": 0,
+            "retryable": false
+          }
+        ],
+        "usage": {
+          "top": 0,
+          "dynamics": 1,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 1,
+          "estimated_kopecks": 2,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": null
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "period": "month",
+        "range": {
+          "from": "2026-10-01",
+          "to": "2026-11-30"
+        },
+        "rows": [
+          {
+            "phrase": "мобильный интернет",
+            "expression": "мобильный интернет",
+            "match": "broad",
+            "window": "history",
+            "count_30d": null,
+            "points": [
+              {
+                "date": "2026-10-01",
+                "count": null,
+                "share": null
+              },
+              {
+                "date": "2026-11-01",
+                "count": 11000,
+                "share": 0.002
+              }
+            ],
+            "reason": "missing_period"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "market": "RU",
+        "phrases": [
+          "мобильный интернет",
+          "мобильная связь",
+          "туристическая сим карта",
+          "мобильный интернет"
+        ],
+        "window": "rolling_30d",
+        "match": "exact",
+        "budget_kopecks": 6
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 3,
+          "dynamics": 0,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 0,
+          "paid_calls": 3,
+          "estimated_kopecks": 6,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": 0
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "rows": [
+          {
+            "phrase": "мобильный интернет",
+            "expression": "\"[!мобильный !интернет]\"",
+            "match": "exact",
+            "window": "rolling_30d",
+            "count_30d": 810,
+            "points": [],
+            "reason": null
+          },
+          {
+            "phrase": "мобильная связь",
+            "expression": "\"[!мобильная !связь]\"",
+            "match": "exact",
+            "window": "rolling_30d",
+            "count_30d": 540,
+            "points": [],
+            "reason": null
+          },
+          {
+            "phrase": "туристическая сим карта",
+            "expression": "\"[!туристическая !сим !карта]\"",
+            "match": "exact",
+            "window": "rolling_30d",
+            "count_30d": 95,
+            "points": [],
+            "reason": null
+          },
+          {
+            "phrase": "мобильный интернет",
+            "expression": "\"[!мобильный !интернет]\"",
+            "match": "exact",
+            "window": "rolling_30d",
+            "count_30d": 810,
+            "points": [],
+            "reason": null
+          }
+        ],
+        "period": null,
+        "range": null
+      }
+    },
+    {
+      "tool": "topic_candidates",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет в турции"
+        ],
+        "max_depth": 1,
+        "history_limit": 2,
+        "result_limit": 2,
+        "budget_kopecks": 8,
+        "include_google_trends": true,
+        "trend_filter": {
+          "language": "ru",
+          "include": [
+            "мобильный интернет"
+          ],
+          "exclude": [
+            "вакансия"
+          ]
+        }
+      },
+      "result": {
+        "market": "RU",
+        "status": "ok",
+        "retrieved_at": "2026-12-29T17:00:00Z",
+        "issues": [],
+        "usage": {
+          "top": 2,
+          "dynamics": 2,
+          "distribution": 0,
+          "tree": 1,
+          "rss": 1,
+          "paid_calls": 4,
+          "estimated_kopecks": 8,
+          "currency": "RUB",
+          "uncertain": false,
+          "remaining_kopecks": 0
+        },
+        "source": "yandex_wordstat",
+        "device": "all",
+        "periods": {
+          "recent": {
+            "from": "2026-09-01",
+            "to": "2026-11-30"
+          },
+          "previous": {
+            "from": "2026-06-01",
+            "to": "2026-08-31"
+          },
+          "year_ago": {
+            "from": "2025-09-01",
+            "to": "2025-11-30"
+          }
+        },
+        "candidates": [
+          {
+            "id": "a",
+            "phrase": "мобильный интернет в турции",
+            "origins": [
+              {
+                "kind": "results",
+                "parent": "интернет в турции",
+                "count": 12400,
+                "matched_term": null,
+                "approx_traffic": null
+              },
+              {
+                "kind": "rss",
+                "parent": null,
+                "count": null,
+                "matched_term": "мобильный интернет",
+                "approx_traffic": "500+"
+              }
+            ],
+            "depth": 0,
+            "count_30d": 12400,
+            "changes": {
+              "recent": 36000,
+              "previous": 45000,
+              "year_ago": 36000,
+              "change_pct": -20,
+              "yoy_pct": 0,
+              "delta_previous": -9000,
+              "delta_year": 0
+            },
+            "peak_month": null,
+            "season_index": 1,
+            "score": 50,
+            "reasons": [
+              "popular"
+            ],
+            "history": "ready"
+          },
+          {
+            "id": "b",
+            "phrase": "как установить esim для турции",
+            "origins": [
+              {
+                "kind": "associations",
+                "parent": "интернет в турции",
+                "count": 1800,
+                "matched_term": null,
+                "approx_traffic": null
+              }
+            ],
+            "depth": 1,
+            "count_30d": 1800,
+            "changes": {
+              "recent": 4500,
+              "previous": 3000,
+              "year_ago": 2250,
+              "change_pct": 50,
+              "yoy_pct": 100,
+              "delta_previous": 1500,
+              "delta_year": 2250
+            },
+            "peak_month": null,
+            "season_index": 1,
+            "score": 64.76,
+            "reasons": [
+              "popular",
+              "growing"
+            ],
+            "history": "ready"
+          }
+        ],
+        "rankings": {
+          "popular": [
+            "a",
+            "b"
+          ],
+          "growing": [
+            "b"
+          ],
+          "seasonal": [],
+          "overall": [
+            "b",
+            "a"
+          ]
+        },
+        "coverage": {
+          "found": 2,
+          "admitted": 2,
+          "history_attempted": 2,
+          "history_complete": 2,
+          "unverified": 0,
+          "rss_selected": 1
+        },
+        "stop_reasons": [
+          "max_depth"
+        ],
+        "comparison": "previous",
+        "volume_weight": 0.5
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "tool": "search_capabilities",
+      "arguments": {
+        "market": "Russia"
+      }
+    },
+    {
+      "tool": "keyword_ideas",
+      "arguments": {
+        "market": "RU",
+        "seeds": []
+      }
+    },
+    {
+      "tool": "keyword_metrics",
+      "arguments": {
+        "phrases": [
+          "мобильный интернет"
+        ],
+        "window": "rolling_30d",
+        "match": "exact",
+        "market": "RU",
+        "period": "day"
+      }
+    },
+    {
+      "tool": "keyword_regions",
+      "arguments": {
+        "market": "RU",
+        "phrase": "мобильный интернет",
+        "level": "world"
+      }
+    },
+    {
+      "tool": "google_trending_now",
+      "arguments": {
+        "market": "RU",
+        "url": "https://example.org/"
+      }
+    },
+    {
+      "tool": "topic_candidates",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет в турции"
+        ],
+        "budget_kopecks": -1
+      }
+    },
+    {
+      "tool": "topic_candidates",
+      "arguments": {
+        "market": "RU",
+        "seeds": [
+          "интернет в турции"
+        ],
+        "trend_filter": {
+          "language": "ru"
+        },
+        "include_google_trends": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,1071 @@
+{
+  "project": "search-stat",
+  "generated_at": "2026-12-29",
+  "testing_approach": "tdd",
+  "mode": "greenfield",
+  "total_estimate_hours": 105,
+  "epics": [
+    {
+      "id": "E1",
+      "name": "Основа",
+      "target_week": 1,
+      "milestone": "M1"
+    },
+    {
+      "id": "E2",
+      "name": "Источники и аналитика",
+      "target_week": 2,
+      "milestone": "M2"
+    },
+    {
+      "id": "E3",
+      "name": "Доступ и MCP",
+      "target_week": 3,
+      "milestone": "M3"
+    },
+    {
+      "id": "E4",
+      "name": "Сборка и эксплуатация",
+      "target_week": 4,
+      "milestone": "M4"
+    },
+    {
+      "id": "E5",
+      "name": "Приёмка",
+      "target_week": 5,
+      "milestone": "M5"
+    }
+  ],
+  "tickets": [
+    {
+      "id": "T-101",
+      "fr": "FR-001",
+      "epic": "E1",
+      "title": "Модуль и локальные проверки",
+      "goal": "Подготовить модуль и локальный контроль качества",
+      "description": "Начать с теста версии сервера. Перенести шаблоны модуля и Makefile, реализовать Version, закрепить минимальную версию Go. Зависимость SDK и go.sum окончательно закрепить при первом импорте.",
+      "reference": "12-dev-runbook.md §1",
+      "file_paths": [
+        "go.mod",
+        "go.sum",
+        "Makefile",
+        "internal/buildinfo/version.go",
+        "internal/buildinfo/version_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-001-1",
+          "gwt": "Given чистый checkout с Go 1.27.5. When запускается make check. Then проверены формат, vet, тесты, версия сервера 0.1.0.",
+          "test_path": "internal/buildinfo/version_test.go"
+        },
+        {
+          "id": "AC-001-2",
+          "gwt": "Given формат файла нарушен. When выполнен сценарий «Модуль и локальные проверки». Then цель check завершается ненулевым кодом.",
+          "test_path": "internal/buildinfo/version_test.go"
+        }
+      ],
+      "estimate_hours": 3,
+      "labels": [
+        "tdd",
+        "foundation"
+      ],
+      "depends_on": [],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-102",
+        "T-103"
+      ]
+    },
+    {
+      "id": "T-102",
+      "fr": "FR-002",
+      "epic": "E1",
+      "title": "Настройки без секретов в образе",
+      "goal": "Загрузить конфигурацию процесса",
+      "description": "Разобрать конфигурацию, файлы отдельных ключей, origin и соответствий стран. Отключённый источник имеет явный статус. В ошибках показывать только имена полей.",
+      "reference": "12-dev-runbook.md §3",
+      "file_paths": [
+        "internal/config/config.go",
+        "internal/config/config_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-002-1",
+          "gwt": "Given два разных ключа и разрешённые рынки. When загружена конфигурация. Then создано две записи доступа и задано множество рынков.",
+          "test_path": "internal/config/config_test.go"
+        },
+        {
+          "id": "AC-002-2",
+          "gwt": "Given ключ пуст, повторяется или Wordstat включён без folderId. When выполнен сценарий «Настройки без секретов в образе». Then старт остановлен до открытия порта без печати значений.",
+          "test_path": "internal/config/config_test.go"
+        }
+      ],
+      "estimate_hours": 3,
+      "labels": [
+        "tdd",
+        "foundation"
+      ],
+      "depends_on": [
+        "T-101"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-105",
+        "T-120"
+      ]
+    },
+    {
+      "id": "T-103",
+      "fr": "FR-003",
+      "epic": "E1",
+      "title": "Модель одного вызова",
+      "goal": "Описать фразы, ряды и происхождение",
+      "description": "Задать типы, статусы, указатели для отсутствующих чисел, ключи сравнения и единую модель ошибок. Разделить основное написание и ключ сравнения.",
+      "reference": "05-data-model.md §2",
+      "file_paths": [
+        "internal/model/model.go",
+        "internal/model/model_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-003-1",
+          "gwt": "Given равные фразы от двух источников. When совпадают рынок, период, режим и устройство. Then один кандидат сохраняет оба основания.",
+          "test_path": "internal/model/model_test.go"
+        },
+        {
+          "id": "AC-003-2",
+          "gwt": "Given регистр совпал, но изменился рынок, алфавит или оператор. When выполнен сценарий «Модель одного вызова». Then запросы остаются раздельными.",
+          "test_path": "internal/model/model_test.go"
+        }
+      ],
+      "estimate_hours": 3,
+      "labels": [
+        "tdd",
+        "foundation"
+      ],
+      "depends_on": [
+        "T-101"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-104",
+        "T-107"
+      ]
+    },
+    {
+      "id": "T-104",
+      "fr": "FR-004",
+      "epic": "E1",
+      "title": "Ограничение расходов агентом",
+      "goal": "Считать платные вызовы и резервировать бюджет",
+      "description": "Реализовать резервирование до вызова и сверку после ответа в целых копейках. Отделить бюджет от технических ограничений и результата.",
+      "reference": "02-tech-spec.md §3.2",
+      "file_paths": [
+        "internal/budget/ledger.go",
+        "internal/budget/ledger_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-004-1",
+          "gwt": "Given агент задал 6 копеек, потрачено 4 и зарезервировано 2. When нужен ещё один GetTop. Then новый вызов не стартует, причина budget_exhausted.",
+          "test_path": "internal/budget/ledger_test.go"
+        },
+        {
+          "id": "AC-004-2",
+          "gwt": "Given бюджет отсутствует. When выполнен сценарий «Ограничение расходов агентом». Then произвольный денежный предел не добавляется.",
+          "test_path": "internal/budget/ledger_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "foundation"
+      ],
+      "depends_on": [
+        "T-103"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-105"
+      ]
+    },
+    {
+      "id": "T-105",
+      "fr": "FR-005",
+      "epic": "E1",
+      "title": "Транспорт исходящих запросов",
+      "goal": "Ограничить параллелизм и время ожидания",
+      "description": "Ввести раздельные клиенты HTTPS, общий ограничитель темпа Wordstat, отмену, пределы тела и разбор ошибок. Не повторять оплачиваемые вызовы автоматически.",
+      "reference": "03-architecture.md §4.4",
+      "file_paths": [
+        "internal/provider/http.go",
+        "internal/provider/http_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-005-1",
+          "gwt": "Given два агента работают одновременно. When запущены запросы Wordstat. Then между стартами минимум 100 мс на весь процесс.",
+          "test_path": "internal/provider/http_test.go"
+        },
+        {
+          "id": "AC-005-2",
+          "gwt": "Given поставщик ответил 429, предложил редирект или истёк срок. When выполнен сценарий «Транспорт исходящих запросов». Then нет повторного списания и перехода, причина различима.",
+          "test_path": "internal/provider/http_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "foundation"
+      ],
+      "depends_on": [
+        "T-102",
+        "T-104"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-106",
+        "T-112"
+      ]
+    },
+    {
+      "id": "T-106",
+      "fr": "FR-006",
+      "epic": "E2",
+      "title": "Поддержка рынков",
+      "goal": "Разрешать регионы по дереву Wordstat",
+      "description": "Подготовить рекурсивное чтение GetRegionsTree и сверку с конфигурацией стран. Повторно использовать дерево только внутри вызова.",
+      "reference": "06-api-contracts.md §2.4",
+      "file_paths": [
+        "internal/wordstat/tree.go",
+        "internal/wordstat/tree_test.go",
+        "internal/wordstat/testdata/tree.json"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-006-1",
+          "gwt": "Given дерево содержит страну и дочерний город. When для рынка выбран настроенный идентификатор. Then набор потомков найден и в запрос уходит ID страны.",
+          "test_path": "internal/wordstat/tree_test.go"
+        },
+        {
+          "id": "AC-006-2",
+          "gwt": "Given идентификатор RS отсутствует. When выполнен сценарий «Поддержка рынков». Then unsupported_market без запроса по всему миру.",
+          "test_path": "internal/wordstat/tree_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-105"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-108",
+        "T-110",
+        "T-111"
+      ]
+    },
+    {
+      "id": "T-107",
+      "fr": "FR-007",
+      "epic": "E2",
+      "title": "Варианты сопоставления",
+      "goal": "Формировать выражения Wordstat",
+      "description": "Реализовать режимы broad, phrase, exact и raw, проверку длины после формирования и матрицу операторов по периодам.",
+      "reference": "02-tech-spec.md §4.2",
+      "file_paths": [
+        "internal/wordstat/match.go",
+        "internal/wordstat/match_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-007-1",
+          "gwt": "Given введено «мобильный интернет». When выбран exact. Then получено выражение со всеми тремя ограничениями из контракта.",
+          "test_path": "internal/wordstat/match_test.go"
+        },
+        {
+          "id": "AC-007-2",
+          "gwt": "Given выбрана месячная история с кавычками. When выполнен сценарий «Варианты сопоставления». Then unsupported_match до платного обращения.",
+          "test_path": "internal/wordstat/match_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-103"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-108",
+        "T-110",
+        "T-111"
+      ]
+    },
+    {
+      "id": "T-108",
+      "fr": "FR-008",
+      "epic": "E2",
+      "title": "Топ и ассоциации",
+      "goal": "Разобрать GetTop",
+      "description": "Отправлять один POST на уникальную исходную фразу. Различать общий охват, results и associations, сохранять происхождение и строковые int64.",
+      "reference": "06-api-contracts.md §2.4",
+      "file_paths": [
+        "internal/wordstat/top.go",
+        "internal/wordstat/top_test.go",
+        "internal/wordstat/testdata/top.json"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-008-1",
+          "gwt": "Given топ и ассоциации содержат одну фразу с разными основаниями. When строится набор идей. Then обе ссылки на источник сохранены, числа не складываются.",
+          "test_path": "internal/wordstat/top_test.go"
+        },
+        {
+          "id": "AC-008-2",
+          "gwt": "Given count отрицателен или некорректен. When выполнен сценарий «Топ и ассоциации». Then invalid_provider_data вместо нуля.",
+          "test_path": "internal/wordstat/top_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-106",
+        "T-107"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-109",
+        "T-117",
+        "T-119"
+      ]
+    },
+    {
+      "id": "T-109",
+      "fr": "FR-009",
+      "epic": "E2",
+      "title": "Быстрая проверка для статьи",
+      "goal": "Проверять список готовых формулировок",
+      "description": "Для rolling_30d использовать только GetTop и дерево. Проверять строку результата для exact, возвращать выражение, статус и дату. Не выполнять расширение.",
+      "reference": "06-api-contracts.md §2.4",
+      "file_paths": [
+        "internal/service/metrics.go",
+        "internal/service/metrics_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-009-1",
+          "gwt": "Given три уникальные фразы и один повтор. When выполнен один вызов keyword_metrics. Then три GetTop, ноль GetDynamics и RSS, расчёт 6 копеек.",
+          "test_path": "internal/service/metrics_test.go"
+        },
+        {
+          "id": "AC-009-2",
+          "gwt": "Given есть только перестановка или вложенная фраза. When выполнен сценарий «Быстрая проверка для статьи». Then no_exact_match, count=null без подмены totalCount.",
+          "test_path": "internal/service/metrics_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-108"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-110"
+      ]
+    },
+    {
+      "id": "T-110",
+      "fr": "FR-010",
+      "epic": "E2",
+      "title": "История Wordstat",
+      "goal": "Получить дневные, недельные и месячные ряды",
+      "description": "Добавить GetDynamics, календарные границы, сортировку, обнаружение дубликатов и пропусков. Проводить ветку history через keyword_metrics.",
+      "reference": "06-api-contracts.md §2.4",
+      "file_paths": [
+        "internal/wordstat/dynamics.go",
+        "internal/wordstat/dynamics_test.go",
+        "internal/service/metrics.go",
+        "internal/wordstat/testdata/history.json"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-010-1",
+          "gwt": "Given share приходит числом или строкой 0.002. When запрошен полный месяц. Then в обоих вариантах возвращена доля 0.002, нулевой count сохранён.",
+          "test_path": "internal/wordstat/dynamics_test.go"
+        },
+        {
+          "id": "AC-010-2",
+          "gwt": "Given нет октября или два разных значения на одну дату. When выполнен сценарий «История Wordstat». Then нет выдуманной точки, указана неполнота или конфликт.",
+          "test_path": "internal/wordstat/dynamics_test.go"
+        }
+      ],
+      "estimate_hours": 5,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-106",
+        "T-107",
+        "T-109"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-114"
+      ]
+    },
+    {
+      "id": "T-111",
+      "fr": "FR-011",
+      "epic": "E2",
+      "title": "Регионы и города",
+      "goal": "Реализовать keyword_regions",
+      "description": "Сопоставить GetRegionsDistribution с деревом и оставить только узлы нужной страны. Сохранять affinityIndex как отдельную метрику.",
+      "reference": "06-api-contracts.md §2.4",
+      "file_paths": [
+        "internal/wordstat/distribution.go",
+        "internal/wordstat/distribution_test.go",
+        "internal/wordstat/testdata/regions.json"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-011-1",
+          "gwt": "Given в ответе два города разных стран. When выбраны города одного рынка. Then возвращается только нужный город.",
+          "test_path": "internal/wordstat/distribution_test.go"
+        },
+        {
+          "id": "AC-011-2",
+          "gwt": "Given в ответе есть родитель и его потомки. When выполнен сценарий «Регионы и города». Then итог по ним не суммируется.",
+          "test_path": "internal/wordstat/distribution_test.go"
+        }
+      ],
+      "estimate_hours": 3,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-106",
+        "T-107"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-121"
+      ]
+    },
+    {
+      "id": "T-112",
+      "fr": "FR-012",
+      "epic": "E2",
+      "title": "Лента текущих трендов",
+      "goal": "Прочитать официальный RSS",
+      "description": "Сформировать URL по коду страны, разобрать XML с пространством имён и даты RFC 1123, проверить соответствие географии. Сохранить текст диапазона.",
+      "reference": "06-api-contracts.md §2.4",
+      "file_paths": [
+        "internal/trends/feed.go",
+        "internal/trends/feed_test.go",
+        "internal/trends/testdata/rs.xml"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-012-1",
+          "gwt": "Given лента RS содержит кириллицу и 100+. When вызван google_trending_now. Then исходный заголовок и отметка сохранены, нет запросов Wordstat.",
+          "test_path": "internal/trends/feed_test.go"
+        },
+        {
+          "id": "AC-012-2",
+          "gwt": "Given лента повреждена или для иной страны. When выполнен сценарий «Лента текущих трендов». Then ошибка отличается от корректной пустой ленты.",
+          "test_path": "internal/trends/feed_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-105"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-113",
+        "T-119"
+      ]
+    },
+    {
+      "id": "T-113",
+      "fr": "FR-013",
+      "epic": "E2",
+      "title": "Подбор по словарю",
+      "goal": "Сопоставлять слова, формы и исключения",
+      "description": "Реализовать границы токенов и фраз, локальный словарь словоформ, приоритет исключений, объяснение и явный режим без морфологии.",
+      "reference": "02-tech-spec.md §4.2",
+      "file_paths": [
+        "internal/trends/filter.go",
+        "internal/trends/filter_test.go",
+        "internal/trends/lexicon.json"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-013-1",
+          "gwt": "Given агент включил «мобильная связь» и исключил «вакансия». When получены «мобильной связи» и «вакансии в мобильной связи». Then проходит лишь первая тема, указан совпавший термин.",
+          "test_path": "internal/trends/filter_test.go"
+        },
+        {
+          "id": "AC-013-2",
+          "gwt": "Given у нового вызова другой словарь. When выполнен сценарий «Подбор по словарю». Then предыдущие термины не применяются.",
+          "test_path": "internal/trends/filter_test.go"
+        }
+      ],
+      "estimate_hours": 5,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-112"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-118"
+      ]
+    },
+    {
+      "id": "T-114",
+      "fr": "FR-014",
+      "epic": "E2",
+      "title": "Изменение спроса",
+      "goal": "Рассчитать сопоставимые окна",
+      "description": "Ввести инъекцию времени и вычислять два темпа, абсолютные разницы и причины отсутствия процента на полных интервалах.",
+      "reference": "02-tech-spec.md §5.1",
+      "file_paths": [
+        "internal/analysis/windows.go",
+        "internal/analysis/windows_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-014-1",
+          "gwt": "Given три суммы 4500, 3000 и 2250. When выбран период в три месяца. Then рост равен 50% и 100% соответственно.",
+          "test_path": "internal/analysis/windows_test.go"
+        },
+        {
+          "id": "AC-014-2",
+          "gwt": "Given база ноль или месяц пропущен. When выполнен сценарий «Изменение спроса». Then процент отсутствует с разными кодами причин.",
+          "test_path": "internal/analysis/windows_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-110"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-115",
+        "T-116"
+      ]
+    },
+    {
+      "id": "T-115",
+      "fr": "FR-015",
+      "epic": "E2",
+      "title": "Повторяющийся сезон",
+      "goal": "Найти воспроизводимый сезонный пик",
+      "description": "Сравнить одинаковые месяцы двух полных циклов. Отдельно выводить месяц пика, коэффициент и достаточность данных.",
+      "reference": "02-tech-spec.md §5.1",
+      "file_paths": [
+        "internal/analysis/season.go",
+        "internal/analysis/season_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-015-1",
+          "gwt": "Given в двух годовых окнах пик июля 200 при остальных месяцах 100. When вычислена сезонность. Then июль проходит порог обоих лет.",
+          "test_path": "internal/analysis/season_test.go"
+        },
+        {
+          "id": "AC-015-2",
+          "gwt": "Given всплеск только в одном году или истории 23 месяца. When выполнен сценарий «Повторяющийся сезон». Then нет подтверждённого сезона.",
+          "test_path": "internal/analysis/season_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-114"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-116"
+      ]
+    },
+    {
+      "id": "T-116",
+      "fr": "FR-016",
+      "epic": "E2",
+      "title": "Объяснимое ранжирование",
+      "goal": "Построить четыре рейтинга",
+      "description": "Применить фильтры до нормирования, общий балл и независимые сортировки. Зафиксировать разрешение ничьих и причины отбора.",
+      "reference": "02-tech-spec.md §5.1",
+      "file_paths": [
+        "internal/analysis/rank.go",
+        "internal/analysis/rank_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-016-1",
+          "gwt": "Given объёмы 12400 и 1800 из примера. When нет отсечения и рост положителен только у второго. Then первый лидирует по объёму, второй по росту.",
+          "test_path": "internal/analysis/rank_test.go"
+        },
+        {
+          "id": "AC-016-2",
+          "gwt": "Given минимум 2000. When выполнен сценарий «Объяснимое ранжирование». Then во всех подборках второй отсутствует.",
+          "test_path": "internal/analysis/rank_test.go"
+        }
+      ],
+      "estimate_hours": 5,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-114",
+        "T-115"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-117"
+      ]
+    },
+    {
+      "id": "T-117",
+      "fr": "FR-017",
+      "epic": "E2",
+      "title": "Адаптивный обход",
+      "goal": "Расширять только перспективные ветви",
+      "description": "Сделать детерминированную очередь с приоритетом по критерию агента, visited и защитой от циклов. Контролировать глубину, кандидатов и повторы.",
+      "reference": "02-tech-spec.md §5.2",
+      "file_paths": [
+        "internal/research/frontier.go",
+        "internal/research/frontier_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-017-1",
+          "gwt": "Given A ведёт к B, B ведёт к A и C. When глубина меняется с 1 на 2. Then C появляется только при 2, повторного обхода A нет.",
+          "test_path": "internal/research/frontier_test.go"
+        },
+        {
+          "id": "AC-017-2",
+          "gwt": "Given на две ветки остался один вызов. When выполнен сценарий «Адаптивный обход». Then выбрана более приоритетная, причина остановки видна.",
+          "test_path": "internal/research/frontier_test.go"
+        }
+      ],
+      "estimate_hours": 5,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-108",
+        "T-116"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-118"
+      ]
+    },
+    {
+      "id": "T-118",
+      "fr": "FR-018",
+      "epic": "E2",
+      "title": "Комплексный поиск",
+      "goal": "Связать Wordstat, RSS и расчёты",
+      "description": "Объединить источники идей по настройке, вести единый бюджет и историю, возвращать охват и частичный результат. Новые слова из ленты трактовать только как текст.",
+      "reference": "02-tech-spec.md §5.2",
+      "file_paths": [
+        "internal/service/topics.go",
+        "internal/service/topics_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-018-1",
+          "gwt": "Given найдены 20 фраз, история трёх недоступна. When включены тренды. Then 17 успешных рядов, 3 причины, статус partial.",
+          "test_path": "internal/service/topics_test.go"
+        },
+        {
+          "id": "AC-018-2",
+          "gwt": "Given RSS отключён или недоступен. When выполнен сценарий «Комплексный поиск». Then в первом случае нет чтения, во втором сохранён Wordstat с предупреждением.",
+          "test_path": "internal/service/topics_test.go"
+        }
+      ],
+      "estimate_hours": 5,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-117",
+        "T-113"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-121"
+      ]
+    },
+    {
+      "id": "T-119",
+      "fr": "FR-019",
+      "epic": "E2",
+      "title": "Возможности и отдельные идеи",
+      "goal": "Опубликовать доступность и поиск идей",
+      "description": "Реализовать search_capabilities и keyword_ideas. Различать настройку, найденную страну и наличие чисел. Возвращать происхождение результатов.",
+      "reference": "06-api-contracts.md §2.4",
+      "file_paths": [
+        "internal/service/discovery.go",
+        "internal/service/discovery_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-019-1",
+          "gwt": "Given обе интеграции настроены. When запрошены возможности. Then проверены дерево и лента, нет платных вызовов.",
+          "test_path": "internal/service/discovery_test.go"
+        },
+        {
+          "id": "AC-019-2",
+          "gwt": "Given попытка запросить месячный объём у RSS. When выполнен сценарий «Возможности и отдельные идеи». Then unsupported_metric без обращения к платному API.",
+          "test_path": "internal/service/discovery_test.go"
+        }
+      ],
+      "estimate_hours": 3,
+      "labels": [
+        "tdd",
+        "domain"
+      ],
+      "depends_on": [
+        "T-108",
+        "T-112"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-121"
+      ]
+    },
+    {
+      "id": "T-120",
+      "fr": "FR-020",
+      "epic": "E3",
+      "title": "Доступ каждого агента",
+      "goal": "Проверять отдельный ключ и Origin",
+      "description": "Защитить маршрут до чтения тела и вызова сервисов. Проверять список origin, при смене конфигурации применять отзыв ключа.",
+      "reference": "03-architecture.md §6",
+      "file_paths": [
+        "internal/access/middleware.go",
+        "internal/access/middleware_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-020-1",
+          "gwt": "Given два ключа действуют и один отозван. When конфигурация перезагружена. Then только оставшийся ключ допускается, отказ 401 до расходов.",
+          "test_path": "internal/access/middleware_test.go"
+        },
+        {
+          "id": "AC-020-2",
+          "gwt": "Given присутствует чужой Origin. When выполнен сценарий «Доступ каждого агента». Then 403 без показа секрета.",
+          "test_path": "internal/access/middleware_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "mcp"
+      ],
+      "depends_on": [
+        "T-102"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-121"
+      ]
+    },
+    {
+      "id": "T-121",
+      "fr": "FR-021",
+      "epic": "E3",
+      "title": "Протокол и схемы",
+      "goal": "Подключить MCP Go SDK и шесть инструментов",
+      "description": "Включить Streamable HTTP с проверкой доступа, типизированными обработчиками и одинаковыми схемами для всех клиентов. Использовать опубликованный контракт.",
+      "reference": "06-api-contracts.md §1",
+      "file_paths": [
+        "internal/mcpserver/tools.go",
+        "internal/mcpserver/tools_test.go",
+        "internal/mcpserver/schemas.json",
+        "go.mod",
+        "go.sum"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-021-1",
+          "gwt": "Given два клиента используют поддерживаемые ревизии. When получают список и запрашивают одинаковую метрику. Then доступно шесть инструментов и одинаковые данные на фикстурах.",
+          "test_path": "internal/mcpserver/tools_test.go"
+        },
+        {
+          "id": "AC-021-2",
+          "gwt": "Given аргумент вне схемы. When выполнен сценарий «Протокол и схемы». Then ошибка протокола или инструмента до внешнего вызова.",
+          "test_path": "internal/mcpserver/tools_test.go"
+        }
+      ],
+      "estimate_hours": 5,
+      "labels": [
+        "tdd",
+        "mcp"
+      ],
+      "depends_on": [
+        "T-111",
+        "T-118",
+        "T-119",
+        "T-120"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-122"
+      ]
+    },
+    {
+      "id": "T-122",
+      "fr": "FR-022",
+      "epic": "E4",
+      "title": "Готовность процесса",
+      "goal": "Собрать процесс и безопасные журналы",
+      "description": "Связать конфигурацию и обработчики, добавить сигналы, диагностические маршруты и редактирование журналов по списку разрешённых полей.",
+      "reference": "03-architecture.md §9",
+      "file_paths": [
+        "cmd/search-stat/main.go",
+        "cmd/search-stat/main_test.go",
+        "internal/ops/log.go",
+        "internal/ops/log_test.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-022-1",
+          "gwt": "Given процесс запущен с валидным конфигом. When проверяют live и ready. Then ответы локальны, нет платных проб.",
+          "test_path": "cmd/search-stat/main_test.go"
+        },
+        {
+          "id": "AC-022-2",
+          "gwt": "Given отмена или завершение во время обхода. When выполнен сценарий «Готовность процесса». Then нет новых запросов, в логах нет фраз и секретов.",
+          "test_path": "cmd/search-stat/main_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "delivery"
+      ],
+      "depends_on": [
+        "T-121"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-123",
+        "T-125"
+      ]
+    },
+    {
+      "id": "T-123",
+      "fr": "FR-023",
+      "epic": "E4",
+      "title": "Контроль бюджетов и неполных данных",
+      "goal": "Проверить отказоустойчивость без внешней сети",
+      "description": "Сценарии сетевых ошибок, недоступной страны, пропусков истории, дедлайна, дубликатов и исчерпания бюджета на поддельных ответах.",
+      "reference": "22-test-strategy.md §15",
+      "file_paths": [
+        "tests/integration/faults_test.go",
+        "tests/integration/fixture.go"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-023-1",
+          "gwt": "Given два агента с разными фильтрами. When параллельно вызывают подбор. Then расход и набор кандидатов изолированы, обращения ограничены глобально.",
+          "test_path": "tests/integration/faults_test.go"
+        },
+        {
+          "id": "AC-023-2",
+          "gwt": "Given достигнут deadline при частичной выдаче. When выполнен сценарий «Контроль бюджетов и неполных данных». Then возвращены готовые данные, фоновой очереди нет.",
+          "test_path": "tests/integration/faults_test.go"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "delivery"
+      ],
+      "depends_on": [
+        "T-122"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-124"
+      ]
+    },
+    {
+      "id": "T-124",
+      "fr": "FR-024",
+      "epic": "E5",
+      "title": "Сквозная проверка",
+      "goal": "Проверить два MCP-клиента и нагрузку",
+      "description": "Связать SDK-клиент и независимый HTTP-сценарий через локальный TLS. Пройти все инструменты и измерить p95 на стабах. Добавить контроль покрытия.",
+      "reference": "22-test-strategy.md §10",
+      "file_paths": [
+        "tests/integration/client_test.go",
+        "tests/integration/flows_test.go",
+        "tests/integration/load_test.go",
+        "scripts/coverage.sh"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-024-1",
+          "gwt": "Given прогон сценариев завершён. When сверены контракты и метрики. Then обе ревизии проходят, покрытие логики не ниже 80%.",
+          "test_path": "tests/integration/client_test.go"
+        },
+        {
+          "id": "AC-024-2",
+          "gwt": "Given нарушен порог покрытия или форма ответа. When выполнен сценарий «Сквозная проверка». Then проверка завершается ошибкой.",
+          "test_path": "tests/integration/client_test.go"
+        }
+      ],
+      "estimate_hours": 5,
+      "labels": [
+        "tdd",
+        "delivery"
+      ],
+      "depends_on": [
+        "T-123"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-126"
+      ]
+    },
+    {
+      "id": "T-125",
+      "fr": "FR-025",
+      "epic": "E5",
+      "title": "Переносимый образ",
+      "goal": "Подготовить Docker и локальный smoke",
+      "description": "Перенести заготовки из комплекта. Проверить запуск с двумя конфигурациями, без сети поставщиков и секретов образа. Убирать только тестовые ресурсы.",
+      "reference": "12-dev-runbook.md §9",
+      "file_paths": [
+        "Dockerfile",
+        ".dockerignore",
+        "scripts/container-smoke.sh",
+        "Makefile"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-025-1",
+          "gwt": "Given один образ запущен с двумя наборами параметров. When проверены health и авторизация. Then оба запуска работают без пересборки, UID непривилегированный.",
+          "test_path": "scripts/container-smoke.sh"
+        },
+        {
+          "id": "AC-025-2",
+          "gwt": "Given ключи отсутствуют. When выполнен сценарий «Переносимый образ». Then процесс завершён до обработки запросов.",
+          "test_path": "scripts/container-smoke.sh"
+        }
+      ],
+      "estimate_hours": 4,
+      "labels": [
+        "tdd",
+        "delivery"
+      ],
+      "depends_on": [
+        "T-122"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": [
+        "T-126"
+      ]
+    },
+    {
+      "id": "T-126",
+      "fr": "FR-026",
+      "epic": "E5",
+      "title": "Готовность к приёмке",
+      "goal": "Отделить автономную проверку от проверки с поставщиками",
+      "description": "Подготовить воспроизводимую локальную проверку двух рынков и форму протокола реального запуска. Автоматический этап работает только с фикстурами.",
+      "reference": "12-dev-runbook.md §14",
+      "file_paths": [
+        "scripts/release-check.sh",
+        "tests/integration/release_test.go",
+        "docs/acceptance.md"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-026-1",
+          "gwt": "Given локальная проверка прошла без учётных данных. When сформирован отчёт. Then раздельные результаты RU и RS, реальные вызовы помечены как не выполненные.",
+          "test_path": "tests/integration/release_test.go"
+        },
+        {
+          "id": "AC-026-2",
+          "gwt": "Given нет подтверждения точности или покрытия. When выполнен сценарий «Готовность к приёмке». Then статус готовности к реальному выпуску не выставлен.",
+          "test_path": "tests/integration/release_test.go"
+        }
+      ],
+      "estimate_hours": 3,
+      "labels": [
+        "tdd",
+        "delivery"
+      ],
+      "depends_on": [
+        "T-124",
+        "T-125"
+      ],
+      "priority": "P0",
+      "status": "planned",
+      "blocks": []
+    }
+  ]
+}

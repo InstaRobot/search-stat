@@ -1,0 +1,27 @@
+{
+  "listen": "127.0.0.1:8080",
+  "allowed_origins": [],
+  "agents": [
+    {
+      "id": "author",
+      "key_file": "./secrets/author"
+    },
+    {
+      "id": "editor",
+      "key_file": "./secrets/editor"
+    }
+  ],
+  "wordstat": {
+    "enabled": false,
+    "folder_id": "",
+    "key_file": "",
+    "markets": {}
+  },
+  "google_trends_rss": {
+    "enabled": false,
+    "markets": [
+      "RU",
+      "RS"
+    ]
+  }
+}
