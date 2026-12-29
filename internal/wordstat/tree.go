@@ -78,7 +78,7 @@ func parseTree(data []byte, country config.Region) (*Market, *provider.Failure) 
 	var visit func([]node, bool) bool
 	visit = func(nodes []node, inside bool) bool {
 		for _, n := range nodes {
-			if seen[n.ID] || strings.TrimSpace(n.ID) == "" || strings.TrimSpace(n.Label) == "" {
+			if seen[n.ID] || !validText(n.ID) || !validText(n.Label) {
 				return false
 			}
 			seen[n.ID] = true

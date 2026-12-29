@@ -102,9 +102,17 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 	}, details
 }
 
+// CompareVolume orders rows with known counts, breaking ties by normalized phrase.
+func CompareVolume(a, b RankInput) int {
+	return cmp.Or(cmp.Compare(*b.Count30D, *a.Count30D), cmp.Compare(a.Key.Phrase, b.Key.Phrase))
+}
+
 func orderedIDs[T int64 | float64](rows []RankInput, limit int, metric func(RankInput) T) []string {
 	slices.SortFunc(rows, func(a, b RankInput) int {
-		return cmp.Or(cmp.Compare(metric(b), metric(a)), cmp.Compare(*b.Count30D, *a.Count30D), cmp.Compare(a.Key.Phrase, b.Key.Phrase))
+		if order := cmp.Compare(metric(b), metric(a)); order != 0 {
+			return order
+		}
+		return CompareVolume(a, b)
 	})
 	if limit > 0 && limit < len(rows) {
 		rows = rows[:limit]

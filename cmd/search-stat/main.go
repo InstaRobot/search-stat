@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
@@ -25,7 +26,8 @@ func main() {
 	defer stop()
 	cfg, err := config.Load()
 	if err != nil {
-		os.Stderr.WriteString("{\"status\":\"invalid_config\"}\n")
+		// Load returns only fixed field names, never a value or path.
+		json.NewEncoder(os.Stderr).Encode(map[string]string{"status": "invalid_config", "field": err.Error()})
 		os.Exit(1)
 	}
 	s := newServer(ctx, cfg, provider.NewClient(cfg.Wordstat.Key), os.Stderr)

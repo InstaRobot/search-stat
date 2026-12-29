@@ -30,7 +30,7 @@ func TestAC024_1_Clients(t *testing.T) {
 	}
 	for i, c := range examples.Cases {
 		t.Run(fmt.Sprintf("%02d_%s", i, c.Tool), func(t *testing.T) {
-			server := testServer(t, vectorTransport(c.Result), issueCode(c.Result) == "not_configured")
+			server := testServer(t, vectorTransport(issueCode(c.Result)), issueCode(c.Result) == "not_configured")
 			sdk := connect(t, server)
 			if i == 0 {
 				checkRegistry(t, sdk, server, registry.Tools)
@@ -40,17 +40,42 @@ func TestAC024_1_Clients(t *testing.T) {
 			if !reflect.DeepEqual(a, b) {
 				t.Fatalf("clients disagree: %v / %v", a, b)
 			}
-			if c.Arguments["match"] == "exact" && c.Arguments["window"] == "rolling_30d" {
-				for _, field := range []string{"rows", "usage"} {
-					if !reflect.DeepEqual(a[field], c.Result[field]) {
-						t.Errorf("%s = %v, want %v", field, a[field], c.Result[field])
-					}
-				}
-			}
-			if a["status"] != c.Result["status"] || issueCode(a) != issueCode(c.Result) || a["market"] != c.Arguments["market"] {
-				t.Fatalf("want %v %s, got %v %v", c.Result["status"], issueCode(c.Result), a["status"], a["issues"])
-			}
+			compareVector(t, a, c.Result)
 		})
+	}
+}
+
+// IDs are local to one call. Compare their relationships and all stable fields,
+// independently of the wording of human-readable issue messages.
+func compareVector(t *testing.T, got, want object) {
+	t.Helper()
+	for _, result := range []object{got, want} {
+		for _, issue := range result["issues"].([]any) {
+			delete(issue.(object), "message")
+		}
+		rows, _ := result["candidates"].([]any)
+		ids := map[any]int{}
+		for i, row := range rows {
+			c := row.(object)
+			if _, exists := ids[c["id"]]; exists {
+				t.Fatal("duplicate candidate ID")
+			}
+			ids[c["id"]] = i
+			delete(c, "id")
+		}
+		lists, _ := result["rankings"].(object)
+		for _, list := range lists {
+			for i, id := range list.([]any) {
+				pos, ok := ids[id]
+				if !ok {
+					t.Fatalf("unknown ranked ID %v", id)
+				}
+				list.([]any)[i] = pos
+			}
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("contract mismatch: got %+v, want %+v", got, want)
 	}
 }
 
@@ -59,7 +84,21 @@ func TestAC024_2_InvalidField(t *testing.T) {
 		t.Error("unexpected provider call")
 		return response("{}"), nil
 	}, false)
-	checkInvalidField(t, connect(t, s), s)
+	c := connect(t, s)
+	checkInvalidField(t, c, s, "search_capabilities", object{"market": "RU", "unknown": true})
+	var examples struct {
+		Invalid []struct {
+			Tool      string
+			Arguments object
+		}
+	}
+	readJSON(t, contracts+"examples.json", &examples)
+	if len(examples.Invalid) != 7 {
+		t.Fatal("incomplete negative vectors")
+	}
+	for _, tc := range examples.Invalid {
+		t.Run(tc.Tool, func(t *testing.T) { checkInvalidField(t, c, s, tc.Tool, tc.Arguments) })
+	}
 }
 
 func issueCode(result object) string {
@@ -70,17 +109,23 @@ func issueCode(result object) string {
 	return issues[0].(object)["code"].(string)
 }
 
-func vectorTransport(result object) transport {
-	code := issueCode(result)
+func vectorTransport(code string) transport {
 	return func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/trending/rss":
 			if code == "provider_timeout" {
 				return nil, context.DeadlineExceeded
 			}
-			return response(strings.ReplaceAll(feed("<item><title>мобильный интернет</title></item>"), "geo=RU", "geo="+r.URL.Query().Get("geo"))), nil
+			market := r.URL.Query().Get("geo")
+			item := `<item><title>мобильный интернет в турции</title><ht:approx_traffic>500+</ht:approx_traffic></item>`
+			if market == "RS" {
+				item = `<item><title>концерт</title><pubDate>Tue, 29 Dec 2026 17:00:00 +0100</pubDate><ht:approx_traffic>100+</ht:approx_traffic></item>`
+			}
+			return response(fmt.Sprintf(`<rss xmlns:ht="https://trends.google.com/trending/rss"><channel><link>https://trends.google.com/trending/rss?geo=%s</link>%s</channel></rss>`, market, item)), nil
+		case "/v2/wordstat/getRegionsTree":
+			return response(`{"regions":[{"id":"123","label":"Россия","children":[{"id":"213","label":"Москва"}]}]}`), nil
 		case "/v2/wordstat/regions":
-			return response(`{"results":[]}`), nil
+			return response(`{"results":[{"region":"213","count":"620","share":0.002,"affinityIndex":1.1}]}`), nil
 		case "/v2/wordstat/topRequests":
 			var q struct{ Phrase string }
 			if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
@@ -89,6 +134,12 @@ func vectorTransport(result object) transport {
 			phrase := strings.NewReplacer("!", "", "[", "", "]", "", "\"", "").Replace(q.Phrase)
 			count := 7
 			switch q.Phrase {
+			case "интернет":
+				return response(`{"totalCount":"50000","results":[{"phrase":"мобильный интернет","count":"12400"}],"associations":[]}`), nil
+			case "интернет в турции":
+				return response(`{"totalCount":"30000","results":[{"phrase":"мобильный интернет в турции","count":"12400"}],"associations":[{"phrase":"как установить esim для турции","count":"1800"}]}`), nil
+			case "мобильный интернет в турции":
+				return response(`{"totalCount":"12400","results":[],"associations":[]}`), nil
 			case `"[!мобильный !интернет]"`:
 				count = 810
 			case `"[!мобильная !связь]"`:
@@ -101,16 +152,30 @@ func vectorTransport(result object) transport {
 			}
 			return response(fmt.Sprintf(`{"totalCount":"1000","results":[{"phrase":%q,"count":"%d"}],"associations":[]}`, phrase, count)), nil
 		case "/v2/wordstat/dynamics":
-			var q struct{ FromDate, ToDate time.Time }
+			var q struct {
+				Phrase           string
+				FromDate, ToDate time.Time
+			}
 			if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
 				return nil, err
 			}
+			if q.Phrase == "мобильный интернет" {
+				return response(`{"results":[{"date":"2026-11-01T00:00:00Z","count":"11000","share":0.002}]}`), nil
+			}
+			// Flat first year. The second year has distinct summer and autumn levels.
+			base, summer, autumn := 12000, 15000, 12000
+			if q.Phrase == "как установить esim для турции" {
+				base, summer, autumn = 750, 1000, 1500
+			}
 			var rows []string
 			for d := q.FromDate; !d.After(q.ToDate); d = d.AddDate(0, 1, 0) {
-				if code == "missing_period" && d == q.FromDate {
-					continue
+				count := base
+				if d.Year() == 2026 && d.Month() >= time.September {
+					count = autumn
+				} else if d.Year() == 2026 && d.Month() >= time.June {
+					count = summer
 				}
-				rows = append(rows, fmt.Sprintf(`{"date":%q,"count":"7"}`, d.Format(time.RFC3339)))
+				rows = append(rows, fmt.Sprintf(`{"date":%q,"count":"%d"}`, d.Format(time.RFC3339), count))
 			}
 			return response(`{"results":[` + strings.Join(rows, ",") + `]}`), nil
 		default:
@@ -128,6 +193,43 @@ func TestSameMetric(t *testing.T) {
 		rows := result[key].([]any)
 		if len(rows) != 1 || rows[0].(object)["phrase"] != "tea" || rows[0].(object)["count_30d"] != float64(7) {
 			t.Fatalf("%s: %v", key, rows)
+		}
+	}
+}
+
+func TestHistoryResponseLimit(t *testing.T) {
+	t.Run("large", func(t *testing.T) { checkHistoryLimit(t, 50, 1000, "чай") })
+	// Without the SDK's serverInfo this complete result fits, with it the result is 16 bytes over.
+	t.Run("serverInfo", func(t *testing.T) { checkHistoryLimit(t, 44, 970, "go") })
+}
+
+func checkHistoryLimit(t *testing.T, count, days int, phrase string) {
+	t.Helper()
+	first := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
+	points := make([]string, days)
+	for i := range points {
+		points[i] = fmt.Sprintf(`{"date":%q,"count":"7"}`, first.AddDate(0, 0, i).Format(time.RFC3339))
+	}
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/v2/wordstat/dynamics" {
+			return response(`{"results":[` + strings.Join(points, ",") + `]}`), nil
+		}
+		return normal(r)
+	}, false)
+	phrases := make([]string, count)
+	for i := range phrases {
+		phrases[i] = phrase
+	}
+	const tool = "keyword_metrics"
+	result := rawRPC(t, s, tool, object{"market": "RU", "window": "history", "phrases": phrases, "period": "day", "from": first.Format(time.DateOnly), "to": first.AddDate(0, 0, days-1).Format(time.DateOnly)})
+	data := checked(t, tool, result)
+	rows := data["rows"].([]any)
+	if len(rows) == 0 || len(rows) >= len(phrases) || data["status"] != "partial" || issueCode(data) != "response_limit" || data["usage"].(object)["dynamics"] != float64(1) {
+		t.Fatalf("rows=%d status=%v issues=%v usage=%v", len(rows), data["status"], data["issues"], data["usage"])
+	}
+	for _, row := range rows {
+		if len(row.(object)["points"].([]any)) != days {
+			t.Fatal("truncated a history")
 		}
 	}
 }

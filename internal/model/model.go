@@ -67,6 +67,27 @@ type Issue struct {
 	Message   string `json:"message"`
 }
 
+// LookupIssue distinguishes transient provider failures from local limits.
+func LookupIssue(source Source, code Code) Issue {
+	i := Issue{Code: code, Source: source, Message: "Source lookup failed"}
+	switch code {
+	case InvalidArgument:
+		i.Source, i.Message = Service, "Invalid lookup parameters or empty phrase"
+	case UnsupportedMatch:
+		i.Source, i.Message = Service, "Phrase operators are incompatible with the selected match mode"
+	case RateLimited, ProviderTimeout, ProviderUnavailable:
+		i.Retryable = true
+	case CallLimit, BudgetExhausted, Deadline:
+		i.Source, i.Message = Service, "Lookup stopped by service limit"
+	case NotConfigured:
+		if source == Wordstat {
+			i.Source = Service
+		}
+		i.Message = "Источник выключен."
+	}
+	return i
+}
+
 func (i Issue) Error() string { return i.Message }
 
 type Scope struct {
@@ -136,7 +157,6 @@ type Candidate struct {
 	CountReason Code
 	CountKind   OriginKind
 	History     HistoryStatus
-	Points      []Point
 }
 
 func (c *Candidate) addOrigin(o Origin) {

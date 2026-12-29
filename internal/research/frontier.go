@@ -16,7 +16,7 @@ type Options struct {
 	Priority                               string
 	Rank                                   analysis.RankOptions
 	Top                                    func(string) (*wordstat.Top, model.Code)
-	History                                func(*analysis.RankInput) model.Code
+	History                                func(*analysis.RankInput) (sent bool, stop model.Code)
 }
 
 type Result struct {
@@ -66,19 +66,24 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 		}
 
 		// Merge all observations in the layer before applying the candidate cap.
-		var fresh []analysis.RankInput
+		var layer []analysis.RankInput
 		r.Found = 0
 		for _, c := range all.Items {
 			if c.Count30D == nil {
 				continue
 			}
 			r.Found++
-			if !admitted[c.ID] {
-				fresh = append(fresh, analysis.RankInput{Candidate: c})
+			if !admitted[c.ID] && *c.Count30D >= o.Rank.MinVolume {
+				layer = append(layer, analysis.RankInput{Candidate: c})
 			}
 		}
-		layer := order(fresh, o.Rank, "popular")
-		layer = layer[:min(len(layer), o.CandidateLimit-len(r.Rows))]
+		slices.SortFunc(layer, analysis.CompareVolume)
+		remaining := o.CandidateLimit - len(r.Rows)
+		overflow := len(layer) > remaining
+		if overflow {
+			layer = layer[:remaining]
+			r.stop(string(model.CandidateLimit))
+		}
 		for _, row := range layer {
 			admitted[row.ID] = true
 		}
@@ -87,30 +92,37 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 		if ctx.Err() != nil && halt == "" {
 			halt = model.Deadline
 		}
+		if halt != "" {
+			r.stop(string(halt))
+		}
+		if depth >= o.MaxDepth {
+			if !overflow && halt == "" {
+				r.stop("max_depth")
+			}
+			return r
+		}
+		// A full layer is a limit only when a qualifying row or a
+		// requested expansion would otherwise have been included.
 		if halt == "" && len(r.Rows) == o.CandidateLimit {
 			halt = model.CandidateLimit
 		}
-		if halt != "" {
-			r.stop(string(halt))
-			for _, row := range layer {
-				if !visited[row.ID] {
-					r.ExpansionSkipped[row.ID] = halt
-				}
-			}
-			return r
-		}
-		if depth >= o.MaxDepth {
-			r.stop("max_depth")
-			return r
-		}
 		queue = nil
-		if o.Priority != "popular" {
+		if halt == "" && o.Priority != "popular" {
 			layer = order(layer, o.Rank, o.Priority)
 		}
 		for _, row := range layer {
-			if !visited[row.ID] {
+			if visited[row.ID] {
+				continue
+			}
+			if halt != "" {
+				r.ExpansionSkipped[row.ID] = halt
+				r.stop(string(halt))
+			} else {
 				queue = append(queue, row.Candidate)
 			}
+		}
+		if halt != "" && (halt != model.CandidateLimit || overflow || len(r.ExpansionSkipped) > 0) {
+			return r
 		}
 	}
 	r.stop("queue_empty")
@@ -135,32 +147,27 @@ func (r *Result) checkHistory(ctx context.Context, o Options, layer []analysis.R
 			row.HistoryReason = model.HistoryLimit
 			r.stop(string(model.HistoryLimit))
 		default:
-			halt = o.History(row)
-			if halt == model.CallLimit || halt == model.BudgetExhausted {
-				row.History = model.Skipped
-				row.HistoryReason = halt
-			} else {
+			var sent bool
+			sent, halt = o.History(row)
+			if sent {
 				r.HistoryAttempted++
+			} else if halt != "" {
+				row.History, row.HistoryReason = model.Skipped, halt
 			}
 		}
 	}
 	return halt
 }
 
-// Append unranked candidates in volume order. The popular list also
-// excludes rows below the volume threshold.
+// Expand ranked candidates first, then the remaining ones in volume order.
 func order(rows []analysis.RankInput, opts analysis.RankOptions, priority string) []analysis.RankInput {
 	ranks, _ := analysis.Rank(rows, opts)
 	byID := make(map[string]analysis.RankInput, len(rows))
 	for _, row := range rows {
 		byID[row.ID] = row
 	}
-	var ordered []analysis.RankInput
-	lists := [][]string{ranks[priority]}
-	if priority != "popular" {
-		lists = append(lists, ranks["popular"])
-	}
-	for _, list := range lists {
+	ordered := make([]analysis.RankInput, 0, len(rows))
+	for _, list := range [][]string{ranks[priority], ranks["popular"]} {
 		for _, id := range list {
 			if row, ok := byID[id]; ok {
 				ordered = append(ordered, row)

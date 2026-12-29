@@ -14,6 +14,7 @@ import (
 
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/config"
+	"github.com/InstaRobot/search-stat/internal/model"
 	"github.com/InstaRobot/search-stat/internal/provider"
 	"github.com/InstaRobot/search-stat/internal/service"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -171,6 +172,92 @@ func TestInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectedHTTPRequests(t *testing.T) {
+	h, f := setup()
+	for _, tc := range []struct {
+		method, contentType string
+		status              int
+	}{
+		{"GET", "application/json", 405},
+		{"DELETE", "application/json", 405},
+		{"POST", "text/plain", 415},
+	} {
+		r := httptest.NewRequest(tc.method, "/mcp", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"keyword_metrics","arguments":`+metric+`}}`))
+		r.Header.Set("Authorization", "Bearer test")
+		r.Header.Set("Content-Type", tc.contentType)
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		r.Header.Set("MCP-Protocol-Version", "2025-11-25")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || f.calls.Load() != 0 {
+			t.Fatalf("%s: HTTP %d, provider calls %d", tc.method, w.Code, f.calls.Load())
+		}
+	}
+}
+
+func TestRejectBatchBeforeDispatch(t *testing.T) {
+	const call = `"method":"tools/call","params":{"name":"keyword_metrics","arguments":` + metric + `}`
+	const batch = " \n" + `[{"jsonrpc":"2.0","id":1,` + call + `},{"jsonrpc":"2.0","id":2,` + call + `}]`
+	for _, version := range []string{"", "2025-11-25", "2026-07-28"} {
+		h, f := setup()
+		r := httptest.NewRequest("POST", "/mcp", bytes.NewBufferString(batch))
+		r.Header.Set("Authorization", "Bearer test")
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		if version != "" {
+			r.Header.Set("MCP-Protocol-Version", version)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest || f.calls.Load() != 0 {
+			t.Errorf("version %q: HTTP %d, provider calls %d", version, w.Code, f.calls.Load())
+		}
+	}
+}
+
+func TestIntegerLimits(t *testing.T) {
+	h, _ := setup()
+	for _, version := range []string{"2025-11-25", "2026-07-28"} {
+		for _, tc := range []struct {
+			limits string
+			want   model.Code
+		}{
+			{`"budget_kopecks":2.0,"max_paid_calls":1e0`, ""},
+			{`"budget_kopecks":0.0`, model.BudgetExhausted},
+			{`"max_paid_calls":0e0`, model.CallLimit},
+		} {
+			args := metric[:len(metric)-1] + "," + tc.limits + "}"
+			r := rpc(t, h, version, "tools/call", "keyword_metrics", args)
+			var got service.Result
+			if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
+				t.Errorf("%s %s: %v, content %v", version, tc.limits, err, r.Content)
+				continue
+			}
+			if tc.want == "" {
+				if got.Status != model.OK || got.Usage.PaidCalls != 1 || got.Usage.RemainingKopecks == nil || *got.Usage.RemainingKopecks != 0 {
+					t.Errorf("%s %s: %+v", version, tc.limits, got)
+				}
+			} else if got.Status != model.Error || len(got.Issues) != 1 || got.Issues[0].Code != tc.want || got.Usage.PaidCalls != 0 {
+				t.Errorf("%s %s: %+v", version, tc.limits, got)
+			}
+		}
+	}
+}
+
+func TestRegionValidationSource(t *testing.T) {
+	h, f := setup()
+	for phrase, code := range map[string]model.Code{"  ": model.InvalidArgument, "!tea": model.UnsupportedMatch} {
+		args := `{"market":"RU","level":"cities","phrase":"` + phrase + `"}`
+		r := rpc(t, h, "2026-07-28", "tools/call", "keyword_regions", args)
+		var got service.Result
+		if err := json.Unmarshal(r.StructuredContent, &got); err != nil || got.Status != model.Error || len(got.Issues) != 1 ||
+			got.Issues[0].Code != code || got.Issues[0].Source != model.Service || f.calls.Load() != 0 {
+			t.Errorf("%q: %s, err=%v calls=%d", phrase, r.StructuredContent, err, f.calls.Load())
+		}
+	}
+}
+
 func TestHandlers(t *testing.T) {
 	h, _ := setup()
 	for _, tc := range []struct{ name, args, status string }{
@@ -186,6 +273,42 @@ func TestHandlers(t *testing.T) {
 		var out struct{ Status string }
 		if json.Unmarshal(r.StructuredContent, &out) != nil || out.Status != tc.status || r.IsError != (tc.status == "error") || len(r.Content) != 1 || r.Content[0].Text != string(r.StructuredContent) {
 			t.Errorf("%s %+v", tc.name, r.Content)
+		}
+	}
+}
+
+func TestMalformedJSON(t *testing.T) {
+	h, f := setup()
+	for _, body := range []string{"", "{", "{} {}"} {
+		r := httptest.NewRequest("POST", "/mcp", bytes.NewBufferString(body))
+		r.Header.Set("Authorization", "Bearer test")
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var msg struct {
+			JSONRPC string
+			ID      json.RawMessage
+			Error   struct{ Code int }
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &msg) != nil || msg.JSONRPC != "2.0" || string(msg.ID) != "null" || msg.Error.Code != -32700 || f.calls.Load() != 0 {
+			t.Errorf("bad parse response %d %s", w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestListFailures(t *testing.T) {
+	for _, src := range []model.Source{model.Wordstat, model.GoogleTrendsRSS} {
+		for _, code := range []model.Code{model.RateLimited, model.ProviderTimeout, model.ProviderUnavailable, model.Deadline, model.CallLimit, model.BudgetExhausted} {
+			got := list[struct{}](nil, budget.New(nil, 0), "RU", src, nil, &provider.Failure{Code: code})
+			i := got.Issues[0]
+			if code == model.Deadline || code == model.CallLimit || code == model.BudgetExhausted {
+				if i.Source != model.Service || i.Retryable {
+					t.Errorf("%+v", i)
+				}
+			} else if !i.Retryable || i.Source != src {
+				t.Errorf("%+v", i)
+			}
 		}
 	}
 }

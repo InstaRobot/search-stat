@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -129,5 +130,27 @@ func TestTopFailures(t *testing.T) {
 	}
 	if len(r.methods) != 2 {
 		t.Fatal(r.methods)
+	}
+}
+
+func TestProviderFieldLengths(t *testing.T) {
+	for _, size := range []int{400, 401} {
+		text := strings.Repeat("я", size)
+		_, valid := parseRows([]wireRow{{Phrase: text, Count: "1"}})
+		if valid != (size == 400) {
+			t.Errorf("phrase size %d: valid=%t", size, valid)
+		}
+		for _, child := range []node{{ID: text, Label: "city"}, {ID: "city", Label: text}} {
+			r, cfg := fixture(t)
+			data, err := json.Marshal(map[string][]node{"regions": {{ID: "123", Label: "Россия", Children: []node{child}}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.tree = data
+			_, fail := NewCall(t.Context(), r, budget.New(nil, 0), cfg, "RU").Resolve()
+			if (fail == nil) != (size == 400) || fail != nil && fail.Code != model.InvalidProviderData {
+				t.Errorf("region size %d: %v", size, fail)
+			}
+		}
 	}
 }

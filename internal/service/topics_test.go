@@ -111,6 +111,44 @@ func TestTopicsOptionalFeed(t *testing.T) {
 		}
 	}
 }
+
+func TestBlankTrendFilterBeforeLookup(t *testing.T) {
+	for _, include := range []bool{true, false} {
+		s, _, in := topicFixture(t)
+		in.IncludeGoogleTrends = true
+		terms := []string{"кофе", "\u2003\t\u00a0"}
+		if include {
+			in.TrendFilter.Include = terms
+		} else {
+			in.TrendFilter.Exclude = terms
+		}
+		got := s.TopicCandidates(t.Context(), budget.New(nil, 1), in)
+		if got.Status != model.Error || len(got.Issues) != 1 || got.Issues[0].Code != model.InvalidArgument ||
+			got.Usage.Tree+got.Usage.RSS+got.Usage.PaidCalls != 0 {
+			t.Errorf("include=%t: %+v", include, got.Result)
+		}
+	}
+}
+
+func TestDuplicateSeedFailureIndex(t *testing.T) {
+	for _, tc := range []struct {
+		calls int
+		code  model.Code
+	}{
+		{0, model.CallLimit},       // Top lookup rejected.
+		{3, model.ProviderTimeout}, // Two unique seeds, then the first history fails.
+	} {
+		s, _, in := topicFixture(t)
+		in.Seeds = []string{"чай 20", "кофе", " ЧАЙ  20 "}
+		in.MinVolume = 20
+		got := s.TopicCandidates(t.Context(), budget.New(nil, tc.calls), in)
+		if len(got.Issues) != 1 || got.Issues[0].Code != tc.code || got.Issues[0].Index == nil || *got.Issues[0].Index != 0 {
+			b, err := json.Marshal(got.Issues)
+			t.Errorf("calls=%d: %s (%v)", tc.calls, b, err)
+		}
+	}
+}
+
 func TestTopicsLimits(t *testing.T) {
 	s, _, in := topicFixture(t)
 	got := s.TopicCandidates(t.Context(), budget.New(nil, 2), in)
@@ -127,5 +165,93 @@ func TestTopicsLimits(t *testing.T) {
 	got = s.TopicCandidates(t.Context(), budget.New(nil, 20), in)
 	if got.Status != model.Error || got.Usage.Top != 0 {
 		t.Fatal(got)
+	}
+}
+
+func TestExactCandidateLimit(t *testing.T) {
+	s, _, in := topicFixture(t)
+	in.Rankings = []string{"popular"}
+	in.CandidateLimit = 1
+	in.MinVolume = 20 // Only one of the twenty suggestions qualifies.
+	run := func() TopicsResult { return s.TopicCandidates(t.Context(), budget.New(nil, 1), in) }
+	got := run()
+	if got.Status != model.OK || !slices.Equal(got.StopReasons, []string{"max_depth"}) || slices.Contains(got.Candidates[0].Reasons, "expansion_skipped") {
+		t.Errorf("no work omitted: %v %v %v", got.Status, got.StopReasons, got.Candidates[0].Reasons)
+	}
+	in.MinVolume = 19
+	got = run()
+	if got.Status != model.Partial || !slices.Contains(got.StopReasons, "candidate_limit") || slices.Contains(got.Candidates[0].Reasons, "expansion_skipped") {
+		t.Errorf("one omitted candidate: %v %v %v", got.Status, got.StopReasons, got.Candidates[0].Reasons)
+	}
+	in.MinVolume, in.MaxDepth = 20, 2
+	got = run()
+	if got.Status != model.Partial || !slices.Contains(got.Candidates[0].Reasons, "expansion_skipped") {
+		t.Errorf("one omitted expansion: %v %v", got.Status, got.Candidates[0].Reasons)
+	}
+}
+
+type historyClient struct {
+	*topicClient
+	timeout bool
+}
+
+func (c historyClient) Wordstat(ctx context.Context, l *budget.Ledger, m budget.Method, p []byte) ([]byte, *provider.Failure) {
+	if m == budget.Top {
+		_, fail := c.topicClient.Wordstat(ctx, l, m, p)
+		if fail != nil {
+			return nil, fail
+		}
+		return []byte(`{"totalCount":"10","results":[{"phrase":"!чай","count":"6"},{"phrase":"кофе","count":"4"}],"associations":[]}`), nil
+	}
+	if m != budget.Dynamics {
+		return c.topicClient.Wordstat(ctx, l, m, p)
+	}
+	r, code := l.Reserve(m)
+	if code != "" {
+		return nil, &provider.Failure{Code: code}
+	}
+	if c.timeout {
+		r.Release()
+		return nil, &provider.Failure{Code: model.Deadline}
+	}
+	r.Send()
+	r.Settle(budget.Charged)
+	rows := make([]map[string]string, 24)
+	for i := range rows {
+		count := "3"
+		if i == 21 {
+			count = "6"
+		}
+		if i == 9 {
+			count = "9007199254740991"
+		}
+		rows[i] = map[string]string{"date": time.Date(2024, time.Month(12+i), 1, 0, 0, 0, 0, time.UTC).Format(time.RFC3339), "count": count}
+	}
+	body, err := json.Marshal(map[string]any{"results": rows})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return body, nil
+}
+
+func TestHistoryCountsDispatchesAndPreservesValidWindow(t *testing.T) {
+	for _, timeout := range []bool{false, true} {
+		s, c, in := topicFixture(t)
+		s.Client = historyClient{c, timeout}
+		in.HistoryLimit = new(1)
+		got := s.TopicCandidates(t.Context(), budget.New(nil, 2), in)
+		if got.Coverage.HistoryAttempted != got.Usage.Dynamics || got.Status != model.Partial {
+			t.Fatalf("attempts: %+v usage: %+v", got.Coverage, got.Usage)
+		}
+		row := got.Candidates[1]
+		if timeout {
+			if got.Usage.Dynamics != 0 || row.History != model.Skipped || !slices.Contains(got.StopReasons, "deadline") {
+				t.Fatal(row, got.StopReasons)
+			}
+		} else if got.Usage.Dynamics != 1 || row.Changes.YearAgo != nil || row.Changes.YoYPct != nil ||
+			row.Changes.ChangePct == nil || *row.Changes.ChangePct != 33.33 ||
+			!slices.ContainsFunc(got.Issues, func(i model.Issue) bool { return i.Code == model.InvalidProviderData }) {
+			t.Fatal(row, got.Issues)
+		}
 	}
 }

@@ -73,3 +73,19 @@ func TestUnknownSeason(t *testing.T) {
 	}
 	unknown(p)
 }
+
+func TestSeasonThresholdLargeCounts(t *testing.T) {
+	w, points := seasonHistory()
+	for i, p := range points {
+		*p.Count = 7 << 47
+		if i%12 == 7 {
+			*p.Count = 11 << 47
+		}
+	}
+	// July is exactly one eighth of each year's total.
+	checkNumber(t, w.Season(points).PeakMonth, 7)
+	*points[23].Count++
+	if got := w.Season(points); got.PeakMonth != nil || got.SeasonIndex == nil {
+		t.Fatalf("one year below threshold: %+v", got)
+	}
+}

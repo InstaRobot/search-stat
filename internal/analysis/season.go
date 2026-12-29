@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"math/big"
 	"time"
 
 	"github.com/InstaRobot/search-stat/internal/model"
@@ -24,32 +25,37 @@ func (w Windows) Season(points []model.Point) Season {
 	}
 
 	first := last.AddDate(0, 0, 1).AddDate(-2, 0, 0)
-	var years [2][12]float64
-	var totals [2]float64
+	// Twelve valid JSON counts and 12 times any single count fit in int64.
+	var years [2][12]int64
+	var totals [2]int64
 	for i := range 24 {
 		d := first.AddDate(0, i, 0)
 		n := counts[d.Format(time.DateOnly)]
-		if n == nil || *n < 0 {
+		if n == nil || *n < 0 || *n > maxJSONCount {
 			return Season{}
 		}
-		years[i/12][d.Month()-1] = float64(*n)
-		totals[i/12] += float64(*n)
+		years[i/12][d.Month()-1] = *n
+		totals[i/12] += *n
 	}
 	if totals[0] == 0 || totals[1] == 0 {
 		return Season{}
 	}
 
-	// Calendar order resolves equal ratios in favor of the smaller month.
-	var best float64
+	// Compare exact ratios before rounding. Calendar order breaks ties.
+	best := new(big.Rat)
 	var month int64
 	for m := range 12 {
-		ratio := min(12*years[0][m]/totals[0], 12*years[1][m]/totals[1])
-		if ratio > best {
+		ratio := big.NewRat(12*years[0][m], totals[0])
+		if other := big.NewRat(12*years[1][m], totals[1]); other.Cmp(ratio) < 0 {
+			ratio = other
+		}
+		if ratio.Cmp(best) > 0 {
 			best, month = ratio, int64(m+1)
 		}
 	}
-	result := Season{SeasonIndex: &best}
-	if best >= 1.5 {
+	index, _ := best.Float64()
+	result := Season{SeasonIndex: &index}
+	if best.Cmp(big.NewRat(3, 2)) >= 0 {
 		result.PeakMonth = &month
 	}
 	return result

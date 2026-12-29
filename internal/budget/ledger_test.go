@@ -141,7 +141,9 @@ func TestUsageSnapshot(t *testing.T) {
 	if !r.Send() || !r.Settle(Free) {
 		t.Fatal("refund failed")
 	}
-	if u := l.Usage(); u.CostWarning() != model.CostUncertain || *u.RemainingKopecks != 2 || before.CostWarning() != "" {
+	u := l.Usage()
+	warnings := u.AppendWarning(nil)
+	if len(warnings) != 1 || warnings[0].Code != model.CostUncertain || *u.RemainingKopecks != 2 || len(before.AppendWarning(nil)) != 0 {
 		t.Fatalf("%+v", u)
 	}
 }

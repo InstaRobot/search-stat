@@ -107,3 +107,8 @@ func assertField(t *testing.T, field string) {
 		t.Errorf("expected only %s, got %v", field, err)
 	}
 }
+
+func TestProviderKeyMustDifferFromAgentKeys(t *testing.T) {
+	fixture(t, valid, "provider-secret\n")
+	assertField(t, "wordstat.key_file")
+}

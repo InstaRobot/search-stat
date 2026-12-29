@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"math"
 	"testing"
 	"time"
 
@@ -88,10 +87,14 @@ func TestWindowLimits(t *testing.T) {
 	if issue != nil || w.Previous != (Period{"2025-01-01", "2025-06-30"}) {
 		t.Fatal(w, issue)
 	}
-	var points []model.Point
-	for i := 1; i <= 6; i++ {
-		points = append(points, monthPoint(time.Date(2026, time.Month(1-i), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), math.MaxInt64))
+	const maxJSON = 1<<53 - 1
+	points := []model.Point{
+		monthPoint("2025-07-01", maxJSON-1), monthPoint("2025-08-01", 1),
+		monthPoint("2025-09-01", 0), monthPoint("2025-10-01", 0),
+		monthPoint("2025-11-01", 0), monthPoint("2025-12-01", 0),
 	}
+	checkNumber(t, w.Compare(points).Recent, maxJSON)
+	points[0].Count = new(int64(maxJSON))
 	if c := w.Compare(points); c.Recent != nil || c.PreviousReason != model.InvalidProviderData {
 		t.Fatal(c)
 	}

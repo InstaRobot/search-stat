@@ -18,6 +18,7 @@ type MetricsService struct {
 }
 
 type MetricsInput struct {
+	budget.Limits
 	Window  string       `json:"window"`
 	Period  string       `json:"period"`
 	From    string       `json:"from"`
@@ -53,17 +54,8 @@ type MetricsData struct {
 }
 
 type MetricsResult struct {
-	Market      string        `json:"market"`
-	Status      model.Status  `json:"status"`
-	RetrievedAt string        `json:"retrieved_at"`
-	Issues      []model.Issue `json:"issues"`
-	Usage       budget.Usage  `json:"usage"`
+	Result
 	*MetricsData
-}
-
-func (s MetricsService) Rolling(ctx context.Context, ledger *budget.Ledger, in MetricsInput) MetricsResult {
-	in.Window = "rolling_30d"
-	return s.KeywordMetrics(ctx, ledger, in)
 }
 
 func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledger, in MetricsInput) MetricsResult {
@@ -77,7 +69,7 @@ func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledge
 	if in.Match == "" {
 		in.Match = "broad"
 	}
-	out := MetricsResult{Market: in.Market, Status: model.Error, Issues: []model.Issue{}}
+	out := MetricsResult{Result: Result{Market: in.Market, Status: model.Error, Issues: []model.Issue{}}}
 	var span wordstat.HistoryRange
 	data, issue := prepareMetrics(in)
 	if issue == nil && in.Window == "history" {
@@ -86,7 +78,7 @@ func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledge
 	if issue != nil {
 		out.Issues = append(out.Issues, *issue)
 	} else if !s.Config.Enabled {
-		out.Issues = append(out.Issues, model.Issue{Source: model.Wordstat, Code: model.NotConfigured, Message: "Wordstat is disabled"})
+		out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.NotConfigured))
 	} else if left := ledger.Usage().RemainingKopecks; left != nil && *left < budget.MetricKopecks {
 		// No phrase can be checked, so even the free region lookup is unnecessary.
 		out.Issues = append(out.Issues, metricFailure(model.BudgetExhausted, 0))
@@ -103,25 +95,43 @@ func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledge
 		}
 	}
 	out.Usage = ledger.Usage()
-	if out.Usage.Uncertain {
-		out.Issues = append(out.Issues, model.Issue{Code: model.CostUncertain, Source: model.Service, Message: "Final charge is unknown"})
-	}
+	out.Issues = out.Usage.AppendWarning(out.Issues)
 	out.RetrievedAt = now().UTC().Format(time.RFC3339)
 	return out
 }
 
+func validateBatch(phrases []string, source model.Source, device string) *model.Issue {
+	if source != "" && source != model.Wordstat {
+		return &model.Issue{Code: model.UnsupportedMetric, Source: model.GoogleTrendsRSS, Message: "Тренды не содержат месячной частотности."}
+	}
+	if len(phrases) < 1 || len(phrases) > 100 {
+		return &model.Issue{Code: model.InvalidArgument, Source: model.Service, Message: "Expected 1 to 100 phrases"}
+	}
+	switch device {
+	case "all", "desktop", "phone", "tablet":
+		return nil
+	default:
+		return &model.Issue{Code: model.InvalidArgument, Source: model.Service, Message: "Unknown device"}
+	}
+}
+
+func validateSeeds(seeds []string, source model.Source, device, match string) *model.Issue {
+	if issue := validateBatch(seeds, source, device); issue != nil {
+		return issue
+	}
+	for i, p := range seeds {
+		if _, issue := wordstat.Expression(p, match, "rolling_30d"); issue != nil {
+			issue.Index = &i
+			return issue
+		}
+	}
+	return nil
+}
+
 // Validate the entire batch before spending any of its budget.
 func prepareMetrics(in MetricsInput) (*MetricsData, *model.Issue) {
-	if in.Source != "" && in.Source != model.Wordstat {
-		return nil, &model.Issue{Code: model.UnsupportedMetric, Source: model.GoogleTrendsRSS, Message: "Тренды не содержат месячной частотности."}
-	}
-	if len(in.Phrases) < 1 || len(in.Phrases) > 100 {
-		return nil, &model.Issue{Code: model.InvalidArgument, Source: model.Service, Message: "Expected 1 to 100 phrases"}
-	}
-	switch in.Device {
-	case "all", "desktop", "phone", "tablet":
-	default:
-		return nil, &model.Issue{Code: model.InvalidArgument, Source: model.Service, Message: "Unknown device"}
+	if issue := validateBatch(in.Phrases, in.Source, in.Device); issue != nil {
+		return nil, issue
 	}
 	data := &MetricsData{Source: model.Wordstat, Device: in.Device, Rows: make([]MetricRow, len(in.Phrases))}
 	period := in.Window
@@ -181,37 +191,47 @@ func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.History
 		}
 		checked++
 		row.Expression = top.Expression
-		row.Count30D = rollingCount(top, row.Match)
-		if row.Count30D == nil {
-			row.Reason = new(model.NoExactMatch)
-			issues = append(issues, model.Issue{Code: model.NoExactMatch, Source: model.Wordstat, Index: &i, Message: "Нет строки с точным совпадением."})
+		count, code := rollingCount(top, row.Match)
+		row.Count30D = count
+		if code != "" {
+			row.Reason = &code
+			message := "Нет строки с точным совпадением."
+			if code == model.ConflictingCount {
+				message = "Для точного совпадения получены разные значения. Выбрано наибольшее."
+			}
+			issues = append(issues, model.Issue{Code: code, Source: model.Wordstat, Index: &i, Message: message})
 		}
 	}
 	return checked, issues
 }
 
-func rollingCount(top *wordstat.Top, match string) *int64 {
+func rollingCount(top *wordstat.Top, match string) (*int64, model.Code) {
 	if match != "exact" {
-		return &top.TotalCount
+		return &top.TotalCount, ""
 	}
 	scope := model.Scope{Match: match}
 	key := scope.Key(top.Parent)
+	var count *int64
+	var code model.Code
 	for _, row := range top.Results {
-		if scope.Key(row.Phrase) == key {
-			return &row.Count
+		if scope.Key(row.Phrase) != key {
+			continue
+		}
+		if count != nil && row.Count != *count {
+			code = model.ConflictingCount
+		}
+		if count == nil || row.Count > *count {
+			count = &row.Count
 		}
 	}
-	return nil
+	if count == nil {
+		return nil, model.NoExactMatch
+	}
+	return count, code
 }
 
 func metricFailure(code model.Code, index int) model.Issue {
-	issue := model.Issue{Code: code, Source: model.Wordstat, Index: &index, Message: "Wordstat lookup failed"}
-	switch code {
-	case model.RateLimited, model.ProviderTimeout, model.ProviderUnavailable:
-		issue.Retryable = true
-	case model.CallLimit, model.BudgetExhausted, model.Deadline:
-		issue.Source = model.Service
-		issue.Message = "Lookup stopped by service limit"
-	}
+	issue := model.LookupIssue(model.Wordstat, code)
+	issue.Index = &index
 	return issue
 }

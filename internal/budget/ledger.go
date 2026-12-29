@@ -2,6 +2,7 @@
 package budget
 
 import (
+	"math"
 	"sync"
 
 	"github.com/InstaRobot/search-stat/internal/model"
@@ -41,11 +42,11 @@ type Usage struct {
 	RemainingKopecks *int64 `json:"remaining_kopecks"`
 }
 
-func (u Usage) CostWarning() model.Code {
+func (u Usage) AppendWarning(issues []model.Issue) []model.Issue {
 	if u.Uncertain {
-		return model.CostUncertain
+		return append(issues, model.Issue{Code: model.CostUncertain, Source: model.Service, Message: "Final charge is unknown"})
 	}
-	return ""
+	return issues
 }
 
 func (u *Usage) refund(price int64) {
@@ -58,6 +59,20 @@ type Ledger struct {
 	mu    sync.Mutex
 	usage Usage
 	slots int
+}
+
+// Limits distinguishes omitted limits from an explicit zero in tool arguments.
+type Limits struct {
+	Kopecks *int64 `json:"budget_kopecks,omitempty"`
+	Calls   *int   `json:"max_paid_calls,omitempty"`
+}
+
+func (l Limits) NewLedger() *Ledger {
+	calls := math.MaxInt
+	if l.Calls != nil {
+		calls = *l.Calls
+	}
+	return New(l.Kopecks, calls)
 }
 
 // New accepts nil for an unlimited monetary budget. The paid call limit is independent.

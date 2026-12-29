@@ -16,7 +16,8 @@ import (
 
 var marketCode = regexp.MustCompile("^[A-Z]{2}$")
 
-type discoveryResult struct {
+// Result holds the fields common to all tool responses, including errors.
+type Result struct {
 	Market      string        `json:"market"`
 	RetrievedAt string        `json:"retrieved_at"`
 	Status      model.Status  `json:"status"`
@@ -24,15 +25,15 @@ type discoveryResult struct {
 	Usage       budget.Usage  `json:"usage"`
 }
 
-func (r *discoveryResult) finish(l *budget.Ledger, now func() time.Time, useful bool) {
+func (r Result) Metadata() Result { return r }
+
+func (r *Result) finish(l *budget.Ledger, now func() time.Time, useful bool) {
 	if now == nil {
 		now = time.Now
 	}
 	r.RetrievedAt = now().UTC().Format(time.RFC3339)
 	r.Usage = l.Usage()
-	if r.Usage.Uncertain {
-		r.Issues = append(r.Issues, model.Issue{Code: model.CostUncertain, Source: model.Service, Message: "Final charge is unknown"})
-	}
+	r.Issues = r.Usage.AppendWarning(r.Issues)
 	switch {
 	case !useful:
 		r.Status = model.Error
@@ -59,7 +60,7 @@ type Capability struct {
 	Constraints     []string     `json:"constraints"`
 }
 type CapabilitiesResult struct {
-	discoveryResult
+	Result
 	Capabilities []Capability `json:"capabilities,omitempty"`
 }
 
@@ -115,8 +116,7 @@ func (s TopicsService) SearchCapabilities(ctx context.Context, l *budget.Ledger,
 		c, fail := s.capability(ctx, l, in.Market, src)
 		out.Capabilities = append(out.Capabilities, c)
 		if fail != nil {
-			retry := fail.Code == model.ProviderTimeout || fail.Code == model.ProviderUnavailable || fail.Code == model.RateLimited
-			out.Issues = append(out.Issues, model.Issue{Source: src, Code: fail.Code, Retryable: retry, Message: "Source capability check failed"})
+			out.Issues = append(out.Issues, model.LookupIssue(src, fail.Code))
 		}
 	}
 	if len(out.Issues) == len(in.Sources) && !slices.ContainsFunc(out.Capabilities, func(c Capability) bool { return c.Configured }) {
@@ -128,6 +128,7 @@ func (s TopicsService) SearchCapabilities(ctx context.Context, l *budget.Ledger,
 }
 
 type IdeasInput struct {
+	budget.Limits
 	Market string       `json:"market"`
 	Seeds  []string     `json:"seeds"`
 	Device string       `json:"device"`
@@ -146,7 +147,7 @@ type IdeasData struct {
 	Items  []Idea       `json:"items"`
 }
 type IdeasResult struct {
-	discoveryResult
+	Result
 	*IdeasData
 }
 
@@ -160,12 +161,12 @@ func (s MetricsService) KeywordIdeas(ctx context.Context, l *budget.Ledger, in I
 		out.Issues = []model.Issue{{Code: model.InvalidArgument, Source: model.Service, Message: "Invalid market, source or limit"}}
 		return out
 	}
-	if _, issue := prepareMetrics(MetricsInput{Window: "rolling_30d", Phrases: in.Seeds, Match: in.Match, Device: in.Device}); issue != nil {
+	if issue := validateSeeds(in.Seeds, in.Source, in.Device, in.Match); issue != nil {
 		out.Issues = []model.Issue{*issue}
 		return out
 	}
 	if !s.Config.Enabled {
-		out.Issues = []model.Issue{{Code: model.NotConfigured, Source: model.Service, Message: "Источник выключен."}}
+		out.Issues = []model.Issue{model.LookupIssue(model.Wordstat, model.NotConfigured)}
 		return out
 	}
 	call := wordstat.NewCall(ctx, s.Client, l, s.Config, in.Market)

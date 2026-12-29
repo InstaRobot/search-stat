@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
-	"math"
 	"mime"
 	"net/http"
 	"time"
@@ -29,6 +28,8 @@ import (
 //go:embed schemas.json
 var schemas []byte
 
+var serverInfo = &mcp.Implementation{Name: "search-stat", Version: buildinfo.Version}
+
 func New(cfg *config.Config, s service.TopicsService) http.Handler {
 	var contract struct{ Tools []*mcp.Tool }
 	if err := json.Unmarshal(schemas, &contract); err != nil {
@@ -38,7 +39,7 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 	for _, tool := range contract.Tools {
 		tools[tool.Name] = tool
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "search-stat", Version: buildinfo.Version}, &mcp.ServerOptions{Logger: slog.New(slog.DiscardHandler), SupportedProtocolVersions: []string{"2026-07-28", "2025-11-25"}})
+	server := mcp.NewServer(serverInfo, &mcp.ServerOptions{Logger: slog.New(slog.DiscardHandler), SupportedProtocolVersions: []string{"2026-07-28", "2025-11-25"}})
 	register(server, tools["search_capabilities"], s.SearchCapabilities)
 	register(server, tools["keyword_ideas"], s.KeywordIdeas)
 	register(server, tools["keyword_metrics"], s.KeywordMetrics)
@@ -52,19 +53,15 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 	return mux
 }
 
-func register[I, O any](server *mcp.Server, tool *mcp.Tool, call func(context.Context, *budget.Ledger, I) O) {
-	mcp.AddTool(server, tool, func(ctx context.Context, req *mcp.CallToolRequest, in I) (*mcp.CallToolResult, O, error) {
-		var zero O
-		// Limits belong to the invocation, independent of the typed service input.
-		var limits struct {
-			Kopecks *int64 `json:"budget_kopecks"`
-			Calls   int    `json:"max_paid_calls"`
+func register[I any, O toolOutput](server *mcp.Server, tool *mcp.Tool, call func(context.Context, *budget.Ledger, I) O) {
+	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in I) (*mcp.CallToolResult, json.RawMessage, error) {
+		// The SDK normalizes integer arguments before decoding the typed input.
+		var ledger *budget.Ledger
+		if limits, ok := any(in).(interface{ NewLedger() *budget.Ledger }); ok {
+			ledger = limits.NewLedger()
+		} else {
+			ledger = budget.New(nil, 0)
 		}
-		limits.Calls = math.MaxInt
-		if err := json.Unmarshal(req.Params.Arguments, &limits); err != nil {
-			return nil, zero, err
-		}
-		ledger := budget.New(limits.Kopecks, limits.Calls)
 		// SDK sessions can detach cancellation while retaining context values.
 		if request, ok := ctx.Value(requestKey{}).(context.Context); ok {
 			var cancel context.CancelFunc
@@ -80,27 +77,23 @@ func register[I, O any](server *mcp.Server, tool *mcp.Tool, call func(context.Co
 			ctx, cancel = context.WithDeadline(ctx, end.Add(-500*time.Millisecond))
 			defer cancel()
 		}
-		out := call(ctx, ledger, in)
-		data, err := json.Marshal(out)
+		data, status, err := encodeResult(call(ctx, ledger, in), maxResultBytes)
 		if err != nil {
-			return nil, zero, err
+			return nil, nil, err
 		}
-		var header struct{ Status model.Status }
-		if err := json.Unmarshal(data, &header); err != nil {
-			return nil, zero, err
-		}
-		ops.Record(ctx, tool.Name, header.Status, ledger.Usage())
-		if header.Status == model.Error {
+		ops.Record(ctx, tool.Name, status, ledger.Usage())
+		if status == model.Error {
 			// The SDK skips automatic structured output for tool errors.
-			return &mcp.CallToolResult{IsError: true, StructuredContent: json.RawMessage(data), Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}, zero, nil
+			return &mcp.CallToolResult{IsError: true, StructuredContent: data, Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}, nil, nil
 		}
-		return nil, out, nil
+		return nil, data, nil
 	})
 }
 
 type adapter struct{ service.TopicsService }
 
 type regionsInput struct {
+	budget.Limits
 	Market string `json:"market"`
 	Device string `json:"device"`
 	Phrase string `json:"phrase"`
@@ -115,16 +108,12 @@ type trendingInput struct {
 }
 
 type listResult[T any] struct {
-	Market      string        `json:"market"`
-	RetrievedAt string        `json:"retrieved_at"`
-	Status      model.Status  `json:"status"`
-	Issues      []model.Issue `json:"issues"`
-	Usage       budget.Usage  `json:"usage"`
-	Source      model.Source  `json:"source"`
-	Device      string        `json:"device,omitempty"`
-	Phrase      string        `json:"phrase,omitempty"`
-	Level       string        `json:"level,omitempty"`
-	Items       []T           `json:"items"`
+	service.Result
+	Source model.Source `json:"source"`
+	Device string       `json:"device,omitempty"`
+	Phrase string       `json:"phrase,omitempty"`
+	Level  string       `json:"level,omitempty"`
+	Items  []T          `json:"items"`
 }
 
 func (a adapter) regions(ctx context.Context, l *budget.Ledger, in regionsInput) listResult[wordstat.RegionRow] {
@@ -150,15 +139,13 @@ func list[T any](now func() time.Time, l *budget.Ledger, market string, source m
 	if now == nil {
 		now = time.Now
 	}
-	out := listResult[T]{Market: market, RetrievedAt: now().UTC().Format(time.RFC3339), Status: model.OK, Issues: []model.Issue{}, Usage: l.Usage(), Source: source, Items: items}
+	out := listResult[T]{Result: service.Result{Market: market, RetrievedAt: now().UTC().Format(time.RFC3339), Status: model.OK, Issues: []model.Issue{}, Usage: l.Usage()}, Source: source, Items: items}
 	if f != nil {
 		out.Status = model.Error
 		out.Items = []T{}
-		out.Issues = append(out.Issues, model.Issue{Source: source, Code: f.Code, Message: "Unable to retrieve results"})
+		out.Issues = append(out.Issues, model.LookupIssue(source, f.Code))
 	}
-	if out.Usage.Uncertain {
-		out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: model.CostUncertain, Message: "Final charge is unknown"})
-	}
+	out.Issues = out.Usage.AppendWarning(out.Issues)
 	return out
 }
 
@@ -179,6 +166,17 @@ func boundedBody(next http.Handler) http.Handler {
 		}
 		if err != nil {
 			http.Error(w, "bad request", 400)
+			return
+		}
+		if !json.Valid(body) {
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`)
+			return
+		}
+		// One HTTP request owns one tool slot and one usage record. The SDK
+		// otherwise accepts legacy batches when the version header is absent.
+		if bytes.TrimSpace(body)[0] == '[' {
+			http.Error(w, "batch requests are not supported", http.StatusBadRequest)
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))

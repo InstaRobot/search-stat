@@ -42,7 +42,7 @@ func TestPerformance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			data := checked(t, asObject(t, r))
+			data := checked(t, tc.name, asObject(t, r))
 			if data["status"] != "ok" || data["usage"].(object)["paid_calls"] != float64(tc.paid) {
 				t.Fatalf("%s: %v %v", tc.name, data["issues"], data["usage"])
 			}

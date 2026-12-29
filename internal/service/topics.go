@@ -3,7 +3,9 @@ package service
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/InstaRobot/search-stat/internal/analysis"
@@ -22,6 +24,7 @@ type TopicsService struct {
 }
 
 type TopicsInput struct {
+	budget.Limits
 	SourceOptions struct {
 		Wordstat struct {
 			Device string `json:"device"`
@@ -87,12 +90,7 @@ type TopicsData struct {
 }
 
 type TopicsResult struct {
-	Market      string `json:"market"`
-	RetrievedAt string `json:"retrieved_at"`
-
-	Status model.Status  `json:"status"`
-	Issues []model.Issue `json:"issues"`
-	Usage  budget.Usage  `json:"usage"`
+	Result
 	*TopicsData
 }
 
@@ -134,8 +132,14 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 			return o, &model.Issue{Source: model.Service, Code: model.InvalidArgument, Message: "Invalid rankings"}
 		}
 	}
-	_, issue := prepareMetrics(MetricsInput{Source: in.MetricsSource, Phrases: in.Seeds, Device: device, Match: "broad", Window: "rolling_30d"})
-	return o, issue
+	for _, terms := range [][]string{in.TrendFilter.Include, in.TrendFilter.Exclude} {
+		for _, term := range terms {
+			if strings.TrimSpace(term) == "" {
+				return o, &model.Issue{Source: model.Service, Code: model.InvalidArgument, Message: "Trend filter terms cannot be blank"}
+			}
+		}
+	}
+	return o, validateSeeds(in.Seeds, in.MetricsSource, device, "broad")
 }
 
 type feedOrigins map[model.CandidateKey]model.Origin
@@ -146,9 +150,7 @@ func (s TopicsService) seeds(ctx context.Context, l *budget.Ledger, in TopicsInp
 	}
 	items, fail := trends.NewCall(ctx, s.RSS, l, s.FeedConfig, in.Market).Feed()
 	if fail != nil {
-		issue := metricFailure(fail.Code, 0)
-		issue.Source, issue.Index, issue.Message = model.GoogleTrendsRSS, nil, "Google Trends feed unavailable"
-		out.Issues = append(out.Issues, issue)
+		out.Issues = append(out.Issues, model.LookupIssue(model.GoogleTrendsRSS, fail.Code))
 		return in.Seeds, nil
 	}
 	f := trends.NewFilter(in.TrendFilter.Language, in.Seeds, in.TrendFilter.Include, in.TrendFilter.Exclude)
@@ -183,12 +185,10 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		clock = time.Now
 	}
 	now := clock().UTC()
-	out = TopicsResult{Market: in.Market, RetrievedAt: now.Format(time.RFC3339), Status: model.Error, Issues: []model.Issue{}}
+	out.Result = Result{Market: in.Market, RetrievedAt: now.Format(time.RFC3339), Status: model.Error, Issues: []model.Issue{}}
 	defer func() {
 		out.Usage = l.Usage()
-		if out.Usage.Uncertain {
-			out.Issues = append(out.Issues, model.Issue{Code: model.CostUncertain, Source: model.Service, Message: "Final charge is unknown"})
-		}
+		out.Issues = out.Usage.AppendWarning(out.Issues)
 	}()
 	o, issue := in.options()
 	if issue != nil {
@@ -207,14 +207,17 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		return
 	}
 	if !s.Config.Enabled {
-		out.Issues = append(out.Issues, model.Issue{Code: model.NotConfigured, Source: model.Wordstat, Message: "Wordstat is disabled"})
+		out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.NotConfigured))
 		return
 	}
 
 	seeds, rss := s.seeds(ctx, l, in, o.Scope, &out)
 	indices := make(map[model.CandidateKey]int)
 	for i, p := range in.Seeds {
-		indices[o.Scope.Key(p)] = i
+		key := o.Scope.Key(p)
+		if _, seen := indices[key]; !seen {
+			indices[key] = i
+		}
 	}
 	call := wordstat.NewCall(ctx, s.Client, l, s.Config, in.Market)
 	checked := false
@@ -232,11 +235,12 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		checked = true
 		return top, ""
 	}
-	o.History = func(row *analysis.RankInput) model.Code {
+	o.History = func(row *analysis.RankInput) (sent bool, stop model.Code) {
+		before := l.Usage().Dynamics
 		h, fail := call.GetDynamics(row.Phrase, "broad", o.Scope.Device, span)
 		if fail != nil {
 			row.History, row.HistoryReason = model.Failed, fail.Code
-			return topicStop(fail.Code)
+			return l.Usage().Dynamics > before, topicStop(fail.Code)
 		}
 		row.Changes = windows.Compare(h.Points)
 		row.Season = windows.Season(h.Points)
@@ -244,7 +248,10 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		if h.Reason != "" {
 			row.History, row.HistoryReason = model.Incomplete, h.Reason
 		}
-		return ""
+		if row.PreviousReason == model.InvalidProviderData || row.YearReason == model.InvalidProviderData {
+			row.History, row.HistoryReason = model.Incomplete, model.InvalidProviderData
+		}
+		return true, ""
 	}
 	result := research.Walk(ctx, seeds, o)
 	if !checked {
@@ -297,22 +304,19 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 			if !slices.Contains(d.Reasons, string(code)) {
 				d.Reasons = append(d.Reasons, string(code))
 			}
-
 		}
+		// Round only the response, after ranking with full precision.
+		row.ChangePct, row.YoYPct = rounded(row.ChangePct), rounded(row.YoYPct)
 		out.Candidates = append(out.Candidates, Topic{
 			ID: row.ID, Phrase: row.Phrase, Depth: row.Depth, Origins: origins, Count30D: row.Count30D,
-			Changes: row.Changes, Season: row.Season, History: row.History, Score: d.Score, Reasons: d.Reasons,
+			Changes: row.Changes, Season: row.Season, History: row.History, Score: rounded(d.Score), Reasons: d.Reasons,
 		})
 	}
 	out.Coverage.Unverified = len(result.Rows) - out.Coverage.HistoryComplete
 	for _, stop := range result.Stops {
 		code := model.Code(stop)
 		switch code {
-		case model.CandidateLimit:
-			if result.Found == len(result.Rows) && len(result.ExpansionSkipped) == 0 {
-				continue
-			}
-		case model.HistoryLimit, model.CallLimit, model.BudgetExhausted, model.Deadline:
+		case model.CandidateLimit, model.HistoryLimit, model.CallLimit, model.BudgetExhausted, model.Deadline:
 		default:
 			continue
 		}
@@ -327,4 +331,11 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 			break
 		}
 	}
+}
+
+func rounded(value *float64) *float64 {
+	if value == nil {
+		return nil
+	}
+	return new(math.Round(*value*100) / 100)
 }

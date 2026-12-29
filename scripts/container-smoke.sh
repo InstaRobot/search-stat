@@ -85,5 +85,5 @@ for attempt in 1 2 3 4 5; do
     sleep 1
 done
 [ "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$cid")" = "exited 1" ]
-[ "$(docker logs "$cid" 2>&1)" = '{"status":"invalid_config"}' ]
+[ "$(docker logs "$cid" 2>&1)" = '{"field":"agents.key_file","status":"invalid_config"}' ]
 echo "Missing key rejected"

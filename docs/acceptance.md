@@ -23,12 +23,27 @@ release=blocked
 
 ## Итоги локальной проверки 29 декабря 2026 года
 
-Go 1.27.5, darwin/arm64. Прошли `make check` с проверкой гонок и `git diff --check`.
-По результату `sh scripts/coverage.sh` покрыто 95,6% операторов внутренних пакетов при пороге 80%.
+Go 1.27.5, darwin/arm64. После исправлений по итогам ревью прошли `make check` с проверкой гонок и `git diff --check`.
+По результату `sh scripts/coverage.sh` покрыто 96,2% операторов внутренних пакетов.
+Порог 80% проверяется по числу покрытых операторов до округления процента.
 
 Оба клиента прошли 19 примеров для шести инструментов через локальный TLS.
+В каждом ответе проверены выходная схема, совпадение текста и структурированных
+данных, значения полей и ссылки рейтингов. При сравнении с примерами учитываются
+локальные идентификаторы и допускается разная формулировка сообщений.
+Семь наборов некорректных аргументов отклонены до обращения к источникам.
+В тесте с 50 повторами одной фразы ответ уложился в 4 МиБ. Сохранены целые
+ряды по 1000 дней, одна отправка запроса динамики и причина `response_limit`.
+На границе лимита для 44 повторов по 970 дней проверен размер поля `result`
+в полученном JSON-RPC с учётом `serverInfo`. До исправления превышение составляло
+16 байт. После исправления клиент получил целые ряды и `response_limit` в пределах 4 МиБ.
+Пакет из двух вызовов возвращает HTTP 400 без обращений к поставщикам
+в обоих профилях MCP и при отсутствии заголовка версии.
 В примерах exact для rolling_30d сверены строки и расход, включая повтор фразы,
 отсутствие совпадения и нулевой бюджет. При нулевом бюджете нет даже запроса дерева.
+При конфликте двух точных совпадений с частотами 3 и 9 сервер вернул 9 и `conflicting_count` в обоих порядках.
+Два клиента с разными ключами одновременно получили независимые выборки и остатки бюджета.
+При задержке второго запроса топа клиент получил первый результат до истечения срока HTTP-запроса.
 После перезапуска отозванный ключ получил 401, сохранённый ключ — 200, чужой Origin — 403.
 
 Замеры `SEARCH_STAT_PERF=1 go test -count=1 -v -run TestPerformance ./tests/integration/...`
@@ -37,8 +52,8 @@ Go 1.27.5, darwin/arm64. Прошли `make check` с проверкой гон�
 
 | Сценарий | p95 | Предел |
 |---|---:|---:|
-| keyword_metrics, одна фраза | 202,029 мс | 1 с |
-| topic_candidates, 25 платных вызовов на заглушках | 2,626 с | 5 с |
+| keyword_metrics, одна фраза | 202,316 мс | 1 с |
+| topic_candidates, 25 платных вызовов на заглушках | 2,625 с | 5 с |
 
 `sh scripts/container-smoke.sh` проверил состав слоёв, UID 65532, доступ и состояние
 процесса с двумя конфигурациями одного образа и отказ при отсутствии ключа.
@@ -54,28 +69,28 @@ Go 1.27.5, darwin/arm64. Прошли `make check` с проверкой гон�
 | Требование | AC …-1 | AC …-2 |
 |---|---|---|
 | FR-001 | Version | FormatCheckRejectsUnformattedFile |
-| FR-002 | Load | Invalid |
+| FR-002 | Load | Invalid, ProviderKeyMustDifferFromAgentKeys |
 | FR-003 | CandidateEvidence | RequestKeys |
 | FR-004 | ExactBudget | UnlimitedMoney |
 | FR-005 | SharedLimits | SingleAttempt, NetworkFailures |
 | FR-006 | MarketScope, ReleaseMarket | NoGlobalFallback |
 | FR-007 | Expression | ExpressionRestrictions, KeywordHistory |
 | FR-008 | TopEvidence | InvalidTop |
-| FR-009 | RollingExact, AC024_1_Clients | RollingMiss, AC024_1_Clients |
+| FR-009 | RollingExact, AC024_1_Clients | RollingMiss, ExactDuplicateCounts, AC024_1_Clients |
 | FR-010 | MonthlyHistory | MonthlyHistory, HistoryConflict |
 | FR-011 | Distribution | Distribution |
 | FR-012 | SerbianFeed | FeedFailures, InvalidFeed |
 | FR-013 | FilterPhrases | FilterPerCall |
-| FR-014 | DemandWindows | IndependentBases |
-| FR-015 | RecurringJuly | UnknownSeason, SeasonThresholdAndTie |
+| FR-014 | DemandWindows | IndependentBases, WindowLimits |
+| FR-015 | RecurringJuly | UnknownSeason, SeasonThresholdAndTie, SeasonThresholdLargeCounts |
 | FR-016 | RankExample | RankExample |
-| FR-017 | DepthCycle | LastCallPriority |
-| FR-018 | TopicHistory | TopicsOptionalFeed |
+| FR-017 | DepthCycle | LastCallPriority, ExactCandidateLimit |
+| FR-018 | TopicHistory | TopicsOptionalFeed, BlankTrendFilterBeforeLookup, DuplicateSeedFailureIndex, HistoryCountsDispatchesAndPreservesValidWindow |
 | FR-019 | FreeCapabilities | FreeCapabilities |
 | FR-020 | AccessAfterRestart/revoked, AccessAfterRestart/retained | AccessAfterRestart/foreign |
-| FR-021 | AC024_1_Clients | AC024_2_InvalidField |
+| FR-021 | AC024_1_Clients, IntegerLimits | AC024_2_InvalidField, MalformedJSON, RejectedHTTPRequests, RejectBatchBeforeDispatch, RegionValidationSource, HistoryResponseLimit, TruncatedRankings |
 | FR-022 | Health | ShutdownAndCapacity, LogAllowlist, PartialDeadline |
-| FR-023 | ConcurrentAgents | PartialDeadline |
+| FR-023 | ConcurrentAgents, ConcurrentMCPBudgets | PartialDeadline |
 | FR-024 | AC024_1_Clients, Performance, coverage.sh | AC024_2_Coverage, AC024_2_ResponseShape |
 | FR-025 | container-smoke.sh (author и editor) | container-smoke.sh (missing) |
 | FR-026 | ReleaseMarket, AC026_ReleaseReport/both | AC026_ReleaseReport/missing, AC026_ReleaseReport/failed |

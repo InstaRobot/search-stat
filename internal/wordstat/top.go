@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/model"
@@ -70,6 +71,10 @@ func parseCount(raw string) (int64, bool) {
 
 type wireRow struct{ Phrase, Count string }
 
+func validText(s string) bool {
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 400
+}
+
 func parseRows(rows []wireRow) ([]TopRow, bool) {
 	if rows == nil {
 		return nil, false
@@ -77,7 +82,7 @@ func parseRows(rows []wireRow) ([]TopRow, bool) {
 	out := make([]TopRow, len(rows))
 	for i, row := range rows {
 		count, ok := parseCount(row.Count)
-		if !ok || strings.TrimSpace(row.Phrase) == "" {
+		if !ok || !validText(row.Phrase) {
 			return nil, false
 		}
 		out[i] = TopRow{Phrase: row.Phrase, Count: count}

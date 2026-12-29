@@ -8,14 +8,23 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"sync"
 	"testing"
 
+	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/config"
 	"github.com/InstaRobot/search-stat/internal/mcpserver"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func testServer(t *testing.T, fn transport, disabled bool) *httptest.Server {
+	srv := httptest.NewTLSServer(testHandler(t, fn, disabled))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func testHandler(t *testing.T, fn transport, disabled bool) http.Handler {
 	if disabled {
 		fn = func(*http.Request) (*http.Response, error) {
 			t.Error("disabled provider was called")
@@ -27,9 +36,7 @@ func testServer(t *testing.T, fn transport, disabled bool) *httptest.Server {
 	s.Config.Enabled = !disabled
 	s.FeedConfig.Enabled = !disabled
 	cfg := &config.Config{Agents: []config.AccessKey{{ID: "sdk", Key: "sdk-test"}, {ID: "http", Key: "http-test"}}}
-	srv := httptest.NewTLSServer(mcpserver.New(cfg, s))
-	t.Cleanup(srv.Close)
-	return srv
+	return mcpserver.New(cfg, s)
 }
 
 func connect(t *testing.T, s *httptest.Server) *mcp.ClientSession {
@@ -87,13 +94,20 @@ func rawRPC(t *testing.T, s *httptest.Server, name string, args object) object {
 	var msg struct {
 		JSONRPC string
 		ID      int
-		Result  object
+		Result  json.RawMessage
 		Error   object
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&msg); err != nil || resp.StatusCode != 200 || msg.ID != 1 || msg.JSONRPC != "2.0" || msg.Error != nil || msg.Result == nil {
 		t.Fatalf("HTTP %d: %v %+v", resp.StatusCode, err, msg)
 	}
-	return msg.Result
+	if len(msg.Result) > 4<<20 {
+		t.Fatalf("%s: wire result is %d bytes, exceeds 4 MiB", name, len(msg.Result))
+	}
+	var result object
+	if err := json.Unmarshal(msg.Result, &result); err != nil || result == nil {
+		t.Fatalf("invalid result: %v", err)
+	}
+	return result
 }
 
 func readJSON(t *testing.T, path string, out any) {
@@ -141,9 +155,41 @@ func checkRegistry(t *testing.T, c *mcp.ClientSession, s *httptest.Server, want 
 	}
 }
 
-func validContent(r object) bool {
+var outputSchemas = sync.OnceValues(func() (map[string]*jsonschema.Resolved, error) {
+	b, err := os.ReadFile(contracts + "tools.json")
+	if err != nil {
+		return nil, err
+	}
+	var registry struct {
+		Tools []struct {
+			Name         string
+			OutputSchema jsonschema.Schema
+		}
+	}
+	if err := json.Unmarshal(b, &registry); err != nil {
+		return nil, err
+	}
+	schemas := make(map[string]*jsonschema.Resolved)
+	for _, tool := range registry.Tools {
+		s, err := tool.OutputSchema.Resolve(nil)
+		if err != nil {
+			return nil, err
+		}
+		schemas[tool.Name] = s
+	}
+	return schemas, nil
+})
+
+func validContent(t *testing.T, name string, r object) bool {
 	data, ok := r["structuredContent"].(object)
 	if !ok {
+		return false
+	}
+	schemas, err := outputSchemas()
+	if err != nil || schemas[name] == nil {
+		t.Fatalf("output schema %s: %v", name, err)
+	}
+	if schemas[name].Validate(data) != nil {
 		return false
 	}
 	items, ok := r["content"].([]any)
@@ -164,9 +210,9 @@ func validContent(r object) bool {
 	}
 	return item["type"] == "text" && json.Unmarshal([]byte(text), &parsed) == nil && reflect.DeepEqual(data, parsed) && failed == (data["status"] == "error")
 }
-func checked(t *testing.T, r object) object {
+func checked(t *testing.T, name string, r object) object {
 	t.Helper()
-	if !validContent(r) {
+	if !validContent(t, name, r) {
 		t.Fatalf("invalid tool response: %.500v", r)
 	}
 	return r["structuredContent"].(object)
@@ -177,16 +223,14 @@ func sdkCall(t *testing.T, c *mcp.ClientSession, name string, args object) objec
 	if err != nil {
 		t.Fatal(err)
 	}
-	return checked(t, asObject(t, r))
+	return checked(t, name, asObject(t, r))
 }
 func rawCall(t *testing.T, s *httptest.Server, name string, args object) object {
 	t.Helper()
-	return checked(t, rawRPC(t, s, name, args))
+	return checked(t, name, rawRPC(t, s, name, args))
 }
 
-func checkInvalidField(t *testing.T, c *mcp.ClientSession, s *httptest.Server) {
-	args := object{"market": "RU", "unknown": true}
-	const name = "search_capabilities"
+func checkInvalidField(t *testing.T, c *mcp.ClientSession, s *httptest.Server, name string, args object) {
 	r, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil || !r.IsError {
 		t.Fatalf("SDK invalid field: %v %v", r, err)
@@ -197,23 +241,67 @@ func checkInvalidField(t *testing.T, c *mcp.ClientSession, s *httptest.Server) {
 }
 
 func TestAC024_2_ResponseShape(t *testing.T) {
-	r := object{"structuredContent": object{"status": "ok", "issues": []any{}}, "content": []any{object{"type": "text", "text": `{"status":"error"}`}}}
-	if validContent(r) {
+	data := object{"market": "RU", "retrieved_at": "2026-12-29T17:00:00Z", "status": "error", "issues": []any{object{"code": "not_configured", "source": "service", "index": nil, "retryable": false, "message": "Disabled"}}}
+	item := object{"type": "text"}
+	r := object{"isError": true, "structuredContent": data, "content": []any{item}}
+	check := func(want bool) {
+		t.Helper()
+		b, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item["text"] = string(b)
+		if validContent(t, "keyword_metrics", r) != want {
+			t.Fatalf("unexpected validation for %v", data)
+		}
+	}
+	check(false) // Identical copies, but missing usage.
+	data["usage"] = asObject(t, budget.New(nil, 0).Usage())
+	check(true)
+	item["text"] = `{"status":"ok"}`
+	if validContent(t, "keyword_metrics", r) {
 		t.Fatal("accepted contradictory text")
 	}
 }
 
 func TestAC024_2_Coverage(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(dir+"/go", []byte("#!/bin/sh\nif [ \"$1\" = tool ]; then echo \"total: (statements) $PERCENT\"; fi\n"), 0700); err != nil {
+	const stub = `#!/bin/sh
+if [ "$1" = tool ]; then
+    echo "total: (statements) $PERCENT"
+    exit 0
+fi
+for arg in "$@"; do
+    case "$arg" in
+        -coverprofile=*) cat >"${arg#*=}" <<EOF
+mode: set
+p/file.go:1.1,2.1 $COVERED 0
+p/file.go:3.1,4.1 $((2500-COVERED)) 0
+p/file.go:1.1,2.1 $COVERED 1
+EOF
+        ;;
+    esac
+done
+`
+	if err := os.WriteFile(dir+"/go", []byte(stub), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-	for percent, pass := range map[string]bool{"80.0%": true, "79.9%": false, "": false, "90junk%": false} {
-		t.Setenv("PERCENT", percent)
+	for _, tc := range []struct {
+		covered, percent string
+		pass             bool
+	}{
+		{"2000", "80.0%", true},
+		{"1999", "80.0%", false},
+		{"1998", "79.9%", false},
+		{"2000", "", false},
+		{"2000", "90junk%", false},
+	} {
+		t.Setenv("COVERED", tc.covered)
+		t.Setenv("PERCENT", tc.percent)
 		out, err := exec.Command("sh", "../../scripts/coverage.sh").CombinedOutput()
-		if (err == nil) != pass {
-			t.Errorf("%q: %v %s", percent, err, out)
+		if (err == nil) != tc.pass {
+			t.Errorf("%+v: %v %s", tc, err, out)
 		}
 	}
 }
@@ -247,7 +335,7 @@ func TestREADME(t *testing.T) {
 		{"zero", 2, "error", "budget_exhausted"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fn := vectorTransport(object{"issues": []any{object{"code": tc.code}}})
+			fn := vectorTransport(tc.code)
 			if tc.name == "zero" {
 				fn = func(*http.Request) (*http.Response, error) { t.Error("unexpected request"); return response("{}"), nil }
 			}

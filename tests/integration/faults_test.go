@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/model"
 	"github.com/InstaRobot/search-stat/internal/service"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestConcurrentAgents(t *testing.T) {
@@ -91,9 +93,67 @@ func TestConcurrentAgents(t *testing.T) {
 	}
 }
 
+func TestConcurrentMCPBudgets(t *testing.T) {
+	var arrived atomic.Int32
+	both := make(chan struct{})
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/v2/wordstat/getRegionsTree" {
+			if arrived.Add(1) == 2 {
+				close(both)
+			}
+			select {
+			case <-both:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+		}
+		return normal(r)
+	}, false)
+	c := connect(t, s)
+	const tool = "topic_candidates"
+	args := func(term string, funds, calls int) object {
+		return object{
+			"market": "RU", "seeds": []string{"основа"}, "include_google_trends": true,
+			"rankings": []string{"popular"}, "max_depth": 1, "budget_kopecks": funds, "max_paid_calls": calls,
+			"trend_filter": object{"language": "ru", "include": []string{term}},
+		}
+	}
+	var sdk *mcp.CallToolResult
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sdk, err = c.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args("чай", 5, 2)})
+	}()
+	raw := rawCall(t, s, tool, args("кофе", 6, 3))
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(out object, want []string, remaining float64) {
+		t.Helper()
+		u := out["usage"].(object)
+		if out["status"] != "ok" || u["paid_calls"] != float64(len(want)) || u["estimated_kopecks"] != float64(2*len(want)) ||
+			u["remaining_kopecks"] != remaining || u["tree"] != float64(1) || u["rss"] != float64(1) {
+			t.Fatalf("unexpected outcome: %v", out)
+		}
+		var got []string
+		for _, row := range out["candidates"].([]any) {
+			got = append(got, row.(object)["phrase"].(string))
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+	check(checked(t, tool, asObject(t, sdk)), []string{"основа", "чай один"}, 1)
+	check(raw, []string{"основа", "кофе один", "кофе два"}, 0)
+}
+
 func TestPartialDeadline(t *testing.T) {
 	var sent, active atomic.Int32
-	f := fixture(t, func(r *http.Request) (*http.Response, error) {
+	handler := testHandler(t, func(r *http.Request) (*http.Response, error) {
 		active.Add(1)
 		defer active.Add(-1)
 		if sent.Add(1) == 3 { // Tree and first top request have completed.
@@ -101,13 +161,28 @@ func TestPartialDeadline(t *testing.T) {
 			return nil, r.Context().Err()
 		}
 		return normal(r)
+	}, false)
+	deadline := make(chan time.Time, 1)
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		end := time.Now().Add(1500 * time.Millisecond)
+		deadline <- end
+		ctx, cancel := context.WithDeadline(r.Context(), end)
+		defer cancel()
+		handler.ServeHTTP(w, r.WithContext(ctx))
+	}))
+	defer s.Close()
+	out := rawCall(t, s, "topic_candidates", object{
+		"market": "RU", "seeds": []string{"чай", "кофе", "вода"}, "max_depth": 1,
+		"rankings": []string{"popular"}, "max_paid_calls": 5,
 	})
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	out := f.TopicCandidates(ctx, budget.New(nil, 5), topics("чай", "кофе", "вода"))
-	if ctx.Err() != context.DeadlineExceeded || out.Status != model.Partial || !slices.Contains(out.StopReasons, "deadline") ||
-		len(out.Candidates) != 1 || out.Candidates[0].Phrase != "чай" || out.Usage.Top != 2 || !out.Usage.Uncertain || active.Load() != 0 {
-		t.Fatalf("%+v %+v calls=%d active=%d", out, out.TopicsData, sent.Load(), active.Load())
+	if !time.Now().Before(<-deadline) || out["status"] != "partial" {
+		t.Fatalf("expected partial response before HTTP deadline: %v", out)
+	}
+	rows := out["candidates"].([]any)
+	usage := out["usage"].(object)
+	if !slices.Contains(out["stop_reasons"].([]any), any("deadline")) || len(rows) != 1 || rows[0].(object)["phrase"] != "чай" ||
+		usage["top"] != float64(2) || usage["estimated_kopecks"] != float64(4) || usage["uncertain"] != true || active.Load() != 0 {
+		t.Fatalf("%v calls=%d active=%d", out, sent.Load(), active.Load())
 	}
 	// Advance the shared dispatcher past another full call before checking for late sends.
 	next := fixture(t, normal).TopicCandidates(t.Context(), budget.New(nil, 1), topics("вода"))

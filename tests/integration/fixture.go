@@ -31,7 +31,7 @@ func fixture(t *testing.T, fn transport) service.TopicsService {
 	enabled := config.Source{Enabled: true}
 	return service.TopicsService{
 		MetricsService: service.MetricsService{Client: c, Config: config.Wordstat{Source: enabled, Markets: map[string]config.Region{"RU": {ID: "123", Label: "Россия"}}},
-			Now: func() time.Time { return time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC) }},
+			Now: func() time.Time { return time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC) }},
 		RSS: c, FeedConfig: config.GoogleTrendsRSS{Source: enabled, Markets: map[string]bool{"RU": true}},
 	}
 }

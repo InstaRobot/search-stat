@@ -2,7 +2,6 @@
 package analysis
 
 import (
-	"math"
 	"time"
 
 	"github.com/InstaRobot/search-stat/internal/model"
@@ -44,6 +43,8 @@ type Changes struct {
 	YearReason     model.Code `json:"-"`
 }
 
+const maxJSONCount = 1<<53 - 1
+
 func (p Period) sum(counts map[string]*int64) (*int64, model.Code) {
 	first, err := time.Parse(time.DateOnly, p.From)
 	if err != nil {
@@ -55,7 +56,7 @@ func (p Period) sum(counts map[string]*int64) (*int64, model.Code) {
 		if count == nil {
 			return nil, model.MissingPeriod
 		}
-		if *count < 0 || *count > math.MaxInt64-total {
+		if *count < 0 || *count > maxJSONCount-total {
 			return nil, model.InvalidProviderData
 		}
 		total += *count

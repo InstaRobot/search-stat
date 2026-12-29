@@ -121,6 +121,11 @@ func Load() (*Config, error) {
 		if err := c.Wordstat.load(dir); err != nil {
 			return nil, err
 		}
+		for _, a := range c.Agents {
+			if a.Key == c.Wordstat.Key {
+				return nil, errors.New("wordstat.key_file")
+			}
+		}
 	}
 	for _, market := range raw.RSS.Markets {
 		if !country.MatchString(market) {

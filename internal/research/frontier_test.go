@@ -54,13 +54,13 @@ func TestLastCallPriority(t *testing.T) {
 	o.Rankings = []string{"overall", "popular"}
 	o.Rank.ResultLimit = 1
 	o.HistoryLimit = 3
-	o.History = func(r *analysis.RankInput) model.Code {
+	o.History = func(r *analysis.RankInput) (bool, model.Code) {
 		history = append(history, r.Phrase)
 		if r.Phrase == "C" {
 			v := 80.
 			r.ChangePct = &v
 		}
-		return ""
+		return true, ""
 	}
 	got := Walk(t.Context(), []string{"A"}, o)
 	if !slices.Equal(history, []string{"B", "D", "C"}) || !slices.Equal(calls, []string{"A", "C"}) || !slices.Contains(got.Stops, "call_limit") || len(got.Rows) != 3 || got.ExpansionSkipped[got.Rows[0].ID] != model.CallLimit || got.ExpansionSkipped[got.Rows[1].ID] != model.CallLimit {
@@ -75,7 +75,7 @@ func TestLayerLimitAndHistory(t *testing.T) {
 	o.Rank.MinVolume = 1
 	o.Rankings = []string{"popular", "overall"}
 	o.HistoryLimit = 1
-	o.History = func(r *analysis.RankInput) model.Code { history = append(history, r.Phrase); return "" }
+	o.History = func(r *analysis.RankInput) (bool, model.Code) { history = append(history, r.Phrase); return true, "" }
 	got := Walk(t.Context(), []string{"first  seed", " FIRST seed", "second"}, o)
 	if !slices.Equal(calls, []string{"first seed", "second"}) || got.Found != 4 || len(got.Rows) != 2 || got.Rows[1].Phrase != "a" || len(got.Rows[0].Origins) != 2 || !slices.Equal(history, []string{"x"}) || !slices.Contains(got.Stops, "candidate_limit") || got.Rows[1].HistoryReason != model.HistoryLimit {
 		t.Fatal(calls, history, got)
@@ -92,7 +92,10 @@ func TestFallbackAndHistoryBudget(t *testing.T) {
 			o.Rankings = []string{"overall"}
 		}
 		o.Rank.ResultLimit = 1
-		o.History = func(r *analysis.RankInput) model.Code { calls = append(calls, "history "+r.Phrase); return "" }
+		o.History = func(r *analysis.RankInput) (bool, model.Code) {
+			calls = append(calls, "history "+r.Phrase)
+			return true, ""
+		}
 		got := Walk(t.Context(), []string{"a"}, o)
 		want := []string{"a", "b", "c"}
 		if limit == 1 {
@@ -123,9 +126,9 @@ func TestHistoryBudgetStopsExpansion(t *testing.T) {
 	o.Priority = "overall"
 	o.Rankings = []string{"overall"}
 	o.HistoryLimit = 2
-	o.History = func(r *analysis.RankInput) model.Code {
+	o.History = func(r *analysis.RankInput) (bool, model.Code) {
 		calls = append(calls, r.Phrase)
-		return model.BudgetExhausted
+		return false, model.BudgetExhausted
 	}
 	got := Walk(t.Context(), []string{"a"}, o)
 	if !slices.Equal(calls, []string{"a", "b"}) || got.HistoryAttempted != 0 || len(got.ExpansionSkipped) != 2 || !slices.Contains(got.Stops, "budget_exhausted") {
