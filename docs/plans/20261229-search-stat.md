@@ -81,14 +81,14 @@ FR-002 · E1 · 3 ч · [12-dev-runbook.md §3](../discovery/2026-12-29-search-s
 
 FR-003 · E1 · 3 ч · [05-data-model.md §2](../discovery/2026-12-29-search-stat/05-data-model.md). Нормализовать только регистр и пробелы. Различать алфавиты, счётчик 0 и nil. Сохранить родителя и категорию даже при дубле.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/model` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Задать типы, статусы, указатели для отсутствующих чисел, ключи сравнения и единую модель ошибок. Разделить основное написание и ключ сравнения. (source: T-103)
-- [ ] Verify: AC-003-1: Given равные фразы от двух источников. When совпадают рынок, период, режим и устройство. Then один кандидат сохраняет оба основания. (test: internal/model/model_test.go)
-- [ ] Verify: AC-003-2: Given регистр совпал, но изменился рынок, алфавит или оператор. When выполнен сценарий «Модель одного вызова». Then запросы остаются раздельными. (test: internal/model/model_test.go)
-- [ ] Повторить `go test -count=1 ./internal/model` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/model` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Задать типы, статусы, указатели для отсутствующих чисел, ключи сравнения и единую модель ошибок. Разделить основное написание и ключ сравнения. (source: T-103)
+- [x] Verify: AC-003-1: Given равные фразы от двух источников. When совпадают рынок, период, режим и устройство. Then один кандидат сохраняет оба основания. (test: internal/model/model_test.go)
+- [x] Verify: AC-003-2: Given регистр совпал, но изменился рынок, алфавит или оператор. When выполнен сценарий «Модель одного вызова». Then запросы остаются раздельными. (test: internal/model/model_test.go)
+- [x] Повторить `go test -count=1 ./internal/model` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 4: Ограничение расходов агентом
 
