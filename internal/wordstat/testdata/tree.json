@@ -1,0 +1,10 @@
+{
+  "regions": [
+    {"id":"1","label":"Европа","children":[
+      {"id":"123","label":"Россия","children":[
+        {"id":"124","label":"Область","children":[{"id":"125","label":"Город"}]}
+      ]},
+      {"id":"456","label":"Сербия","children":[{"id":"457","label":"Белград"}]}
+    ]}
+  ]
+}

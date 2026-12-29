@@ -132,14 +132,14 @@ FR-005 · E1 · 4 ч · [03-architecture.md §4.4](../discovery/2026-12-29-searc
 
 FR-006 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Сверить id и label, хранить множество потомков в текущем вызове. Запретить незаметную подстановку мировой статистики.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Подготовить рекурсивное чтение GetRegionsTree и сверку с конфигурацией стран. Повторно использовать дерево только внутри вызова. (source: T-106)
-- [ ] Verify: AC-006-1: Given дерево содержит страну и дочерний город. When для рынка выбран настроенный идентификатор. Then набор потомков найден и в запрос уходит ID страны. (test: internal/wordstat/tree_test.go)
-- [ ] Verify: AC-006-2: Given идентификатор RS отсутствует. When выполнен сценарий «Поддержка рынков». Then unsupported_market без запроса по всему миру. (test: internal/wordstat/tree_test.go)
-- [ ] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Подготовить рекурсивное чтение GetRegionsTree и сверку с конфигурацией стран. Повторно использовать дерево только внутри вызова. (source: T-106)
+- [x] Verify: AC-006-1: Given дерево содержит страну и дочерний город. When для рынка выбран настроенный идентификатор. Then набор потомков найден и в запрос уходит ID страны. (test: internal/wordstat/tree_test.go)
+- [x] Verify: AC-006-2: Given идентификатор RS отсутствует. When выполнен сценарий «Поддержка рынков». Then unsupported_market без запроса по всему миру. (test: internal/wordstat/tree_test.go)
+- [x] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 7: Варианты сопоставления
 
