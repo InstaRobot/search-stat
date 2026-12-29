@@ -319,14 +319,14 @@ FR-016 · E2 · 5 ч · [02-tech-spec.md §5.1](../discovery/2026-12-29-search-s
 
 FR-017 · E2 · 5 ч · [02-tech-spec.md §5.2](../discovery/2026-12-29-search-stat/02-tech-spec.md). Обработать одинаковые семена, цикл, приоритеты, history_limit=0 и пустую очередь. result_limit применяется после сбора.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/research` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Сделать детерминированную очередь с приоритетом по критерию агента, visited и защитой от циклов. Контролировать глубину, кандидатов и повторы. (source: T-117)
-- [ ] Verify: AC-017-1: Given A ведёт к B, B ведёт к A и C. When глубина меняется с 1 на 2. Then C появляется только при 2, повторного обхода A нет. (test: internal/research/frontier_test.go)
-- [ ] Verify: AC-017-2: Given на две ветки остался один вызов. When выполнен сценарий «Адаптивный обход». Then выбрана более приоритетная, причина остановки видна. (test: internal/research/frontier_test.go)
-- [ ] Повторить `go test -count=1 ./internal/research` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/research` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Сделать детерминированную очередь с приоритетом по критерию агента, visited и защитой от циклов. Контролировать глубину, кандидатов и повторы. (source: T-117)
+- [x] Verify: AC-017-1: Given A ведёт к B, B ведёт к A и C. When глубина меняется с 1 на 2. Then C появляется только при 2, повторного обхода A нет. (test: internal/research/frontier_test.go)
+- [x] Verify: AC-017-2: Given на две ветки остался один вызов. When выполнен сценарий «Адаптивный обход». Then выбрана более приоритетная, причина остановки видна. (test: internal/research/frontier_test.go)
+- [x] Повторить `go test -count=1 ./internal/research` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 18: Комплексный поиск
 
