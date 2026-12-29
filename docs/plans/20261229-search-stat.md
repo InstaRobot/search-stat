@@ -302,14 +302,14 @@ FR-015 · E2 · 4 ч · [02-tech-spec.md §5.1](../discovery/2026-12-29-search-s
 
 FR-016 · E2 · 5 ч · [02-tech-spec.md §5.1](../discovery/2026-12-29-search-stat/02-tech-spec.md). Сверить пример 12400 и 1800 из векторов. Не округлять баллы до сортировки. Отдельно проверить общий вес 0 и 1.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/analysis` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Применить фильтры до нормирования, общий балл и независимые сортировки. Зафиксировать разрешение ничьих и причины отбора. (source: T-116)
-- [ ] Verify: AC-016-1: Given объёмы 12400 и 1800 из примера. When нет отсечения и рост положителен только у второго. Then первый лидирует по объёму, второй по росту. (test: internal/analysis/rank_test.go)
-- [ ] Verify: AC-016-2: Given минимум 2000. When выполнен сценарий «Объяснимое ранжирование». Then во всех подборках второй отсутствует. (test: internal/analysis/rank_test.go)
-- [ ] Повторить `go test -count=1 ./internal/analysis` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/analysis` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Применить фильтры до нормирования, общий балл и независимые сортировки. Зафиксировать разрешение ничьих и причины отбора. (source: T-116)
+- [x] Verify: AC-016-1: Given объёмы 12400 и 1800 из примера. When нет отсечения и рост положителен только у второго. Then первый лидирует по объёму, второй по росту. (test: internal/analysis/rank_test.go)
+- [x] Verify: AC-016-2: Given минимум 2000. When выполнен сценарий «Объяснимое ранжирование». Then во всех подборках второй отсутствует. (test: internal/analysis/rank_test.go)
+- [x] Повторить `go test -count=1 ./internal/analysis` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 17: Адаптивный обход
 

@@ -1,0 +1,117 @@
+package analysis
+
+import (
+	"cmp"
+	"math"
+	"slices"
+
+	"github.com/InstaRobot/search-stat/internal/model"
+)
+
+type RankInput struct {
+	*model.Candidate
+	Changes
+	Season
+	HistoryReason model.Code
+}
+
+// RankOptions uses validated request values. Supply 0.5 for an omitted weight.
+// Leave ResultLimit zero to obtain the full order during exploration.
+type RankOptions struct {
+	MinVolume    int64
+	MinGrowthPct float64
+	Compare      string
+	VolumeWeight float64
+	ResultLimit  int
+}
+
+type Assessment struct {
+	Score   *float64
+	Reasons []string
+}
+
+func (r RankInput) comparison(compare string) (*float64, *int64) {
+	if compare == "year_ago" {
+		return r.YoYPct, r.DeltaYear
+	}
+	return r.ChangePct, r.DeltaPrevious
+}
+
+// Rank keeps all assessments, including candidates outside the returned lists.
+// Reasons describe eligibility before truncation. The input order is preserved.
+func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]Assessment) {
+	details := make(map[string]Assessment, len(rows))
+	var popular, growing, seasonal, overall []RankInput
+	var maxCount int64
+	for _, r := range rows {
+		reasons := []string{}
+		for _, code := range []model.Code{r.CountReason, r.HistoryReason, r.PreviousReason, r.YearReason} {
+			if code != "" && !slices.Contains(reasons, string(code)) {
+				reasons = append(reasons, string(code))
+			}
+		}
+		switch {
+		case r.Count30D == nil:
+			reasons = append(reasons, "missing_volume")
+		case *r.Count30D < opts.MinVolume:
+			reasons = append(reasons, "below_min_volume")
+		default:
+			popular = append(popular, r)
+			reasons = append(reasons, "popular")
+			pct, delta := r.comparison(opts.Compare)
+			if pct != nil {
+				overall = append(overall, r)
+				maxCount = max(maxCount, *r.Count30D)
+			}
+			if r.ChangePct != nil && r.YoYPct != nil && delta != nil {
+				growth := min(*r.ChangePct, *r.YoYPct)
+				if growth > 0 && growth >= opts.MinGrowthPct {
+					growing = append(growing, r)
+					reasons = append(reasons, "growing")
+				} else if growth > 0 {
+					reasons = append(reasons, "below_min_growth_pct")
+				}
+			}
+			if r.PeakMonth != nil && r.SeasonIndex != nil {
+				seasonal = append(seasonal, r)
+				reasons = append(reasons, "seasonal")
+			}
+		}
+		details[r.ID] = Assessment{Reasons: reasons}
+	}
+
+	denominator := math.Log1p(float64(maxCount))
+	for _, r := range overall {
+		var volume float64
+		if denominator > 0 {
+			volume = math.Log1p(float64(*r.Count30D)) / denominator
+		}
+		pct, _ := r.comparison(opts.Compare)
+		growth := min(1, max(0, *pct/100))
+		score := 100 * (opts.VolumeWeight*volume + (1-opts.VolumeWeight)*growth)
+		d := details[r.ID]
+		d.Score = &score
+		details[r.ID] = d
+	}
+
+	return map[string][]string{
+		"popular":  orderedIDs(popular, opts.ResultLimit, func(r RankInput) int64 { return *r.Count30D }),
+		"growing":  orderedIDs(growing, opts.ResultLimit, func(r RankInput) int64 { _, delta := r.comparison(opts.Compare); return *delta }),
+		"seasonal": orderedIDs(seasonal, opts.ResultLimit, func(r RankInput) float64 { return *r.SeasonIndex }),
+		"overall":  orderedIDs(overall, opts.ResultLimit, func(r RankInput) float64 { return *details[r.ID].Score }),
+	}, details
+}
+
+func orderedIDs[T int64 | float64](rows []RankInput, limit int, metric func(RankInput) T) []string {
+	slices.SortFunc(rows, func(a, b RankInput) int {
+		return cmp.Or(cmp.Compare(metric(b), metric(a)), cmp.Compare(*b.Count30D, *a.Count30D), cmp.Compare(a.Key.Phrase, b.Key.Phrase))
+	})
+	if limit > 0 && limit < len(rows) {
+		rows = rows[:limit]
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	return ids
+}
