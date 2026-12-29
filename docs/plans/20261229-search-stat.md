@@ -353,14 +353,14 @@ FR-018 · E2 · 5 ч · [02-tech-spec.md §5.2](../discovery/2026-12-29-search-s
 
 FR-019 · E2 · 3 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Различить поддержку страны по дереву и реально полученный объём. Проверка возможностей не использует платных методов.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/service` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Реализовать search_capabilities и keyword_ideas. Различать настройку, найденную страну и наличие чисел. Возвращать происхождение результатов. (source: T-119)
-- [ ] Verify: AC-019-1: Given обе интеграции настроены. When запрошены возможности. Then проверены дерево и лента, нет платных вызовов. (test: internal/service/discovery_test.go)
-- [ ] Verify: AC-019-2: Given попытка запросить месячный объём у RSS. When выполнен сценарий «Возможности и отдельные идеи». Then unsupported_metric без обращения к платному API. (test: internal/service/discovery_test.go)
-- [ ] Повторить `go test -count=1 ./internal/service` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/service` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Реализовать search_capabilities и keyword_ideas. Различать настройку, найденную страну и наличие чисел. Возвращать происхождение результатов. (source: T-119)
+- [x] Verify: AC-019-1: Given обе интеграции настроены. When запрошены возможности. Then проверены дерево и лента, нет платных вызовов. (test: internal/service/discovery_test.go)
+- [x] Verify: AC-019-2: Given попытка запросить месячный объём у RSS. When выполнен сценарий «Возможности и отдельные идеи». Then unsupported_metric без обращения к платному API. (test: internal/service/discovery_test.go)
+- [x] Повторить `go test -count=1 ./internal/service` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 20: Доступ каждого агента
 
