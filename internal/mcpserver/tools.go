@@ -22,6 +22,7 @@ import (
 	"github.com/InstaRobot/search-stat/internal/service"
 	"github.com/InstaRobot/search-stat/internal/trends"
 	"github.com/InstaRobot/search-stat/internal/wordstat"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -39,7 +40,16 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 	for _, tool := range contract.Tools {
 		tools[tool.Name] = tool
 	}
-	server := mcp.NewServer(serverInfo, &mcp.ServerOptions{Logger: slog.New(slog.DiscardHandler), SupportedProtocolVersions: []string{"2026-07-28", "2025-11-25"}})
+	server := mcp.NewServer(serverInfo, &mcp.ServerOptions{
+		Logger:                    slog.New(slog.DiscardHandler),
+		SupportedProtocolVersions: []string{"2026-07-28", "2025-11-25"},
+		// The six tools are static. Advertising list changes makes SDK clients
+		// hold a request slot open for a subscription.
+		Capabilities: &mcp.ServerCapabilities{
+			Tools:   &mcp.ToolCapabilities{},
+			Logging: &mcp.LoggingCapabilities{}, // Preserve the SDK's legacy default.
+		},
+	})
 	register(server, tools["search_capabilities"], s.SearchCapabilities)
 	register(server, tools["keyword_ideas"], s.KeywordIdeas)
 	register(server, tools["keyword_metrics"], s.KeywordMetrics)
@@ -180,6 +190,71 @@ func boundedBody(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestKey{}, r.Context())))
+		r = r.WithContext(context.WithValue(r.Context(), requestKey{}, r.Context()))
+		if version := r.Header.Get("MCP-Protocol-Version"); version == "2025-11-25" || version == "" {
+			legacy := &legacyResponse{ResponseWriter: w}
+			next.ServeHTTP(legacy, r)
+			legacy.finish(body)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
+}
+
+// SDK v1.9.1 sends a plain HTTP 400 for unknown legacy methods, which closes
+// the client session. Capture only plain rejections so the SDK still validates
+// HTTP headers and owns the method registry. Normal responses stream directly.
+type legacyResponse struct {
+	http.ResponseWriter
+	rejection *bytes.Buffer
+}
+
+func (w *legacyResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *legacyResponse) WriteHeader(status int) {
+	if status == http.StatusBadRequest && w.Header().Get("Content-Type") == "text/plain; charset=utf-8" {
+		w.rejection = new(bytes.Buffer)
+		return
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *legacyResponse) Write(p []byte) (int, error) {
+	if w.rejection != nil {
+		return w.rejection.Write(p)
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *legacyResponse) finish(body []byte) {
+	if w.rejection == nil {
+		return
+	}
+	if data := legacyMethodError(w.rejection.Bytes(), body); data != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.ResponseWriter.Write(data)
+		return
+	}
+	w.ResponseWriter.WriteHeader(http.StatusBadRequest)
+	w.ResponseWriter.Write(w.rejection.Bytes())
+}
+
+func legacyMethodError(rejection, body []byte) []byte {
+	// Match the pinned SDK's ErrNotHandled only, leaving transport errors alone.
+	if !bytes.HasPrefix(rejection, []byte("JSON RPC not handled: ")) {
+		return nil
+	}
+	msg, err := jsonrpc.DecodeMessage(body)
+	req, ok := msg.(*jsonrpc.Request)
+	if err != nil || !ok || !req.IsCall() {
+		return nil
+	}
+	data, err := jsonrpc.EncodeMessage(&jsonrpc.Response{
+		ID:    req.ID,
+		Error: &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "Method not found"},
+	})
+	if err != nil {
+		return nil
+	}
+	return data
 }

@@ -2,7 +2,10 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,11 +13,13 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/config"
 	"github.com/InstaRobot/search-stat/internal/mcpserver"
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -41,9 +46,21 @@ func testHandler(t *testing.T, fn transport, disabled bool) http.Handler {
 
 func connect(t *testing.T, s *httptest.Server) *mcp.ClientSession {
 	t.Helper()
-	const version = "2025-11-25"
-	client := mcp.NewClient(&mcp.Implementation{Name: "integration", Version: "1"}, nil)
+	return connectVersion(t, s, "2025-11-25", nil)
+}
+
+func connectVersion(t *testing.T, s *httptest.Server, version string, opts *mcp.ClientOptions) *mcp.ClientSession {
+	t.Helper()
+	client := mcp.NewClient(&mcp.Implementation{Name: "integration", Version: "1"}, opts)
+	return connectClient(t, s, version, client)
+}
+
+func connectClient(t *testing.T, s *httptest.Server, version string, client *mcp.Client) *mcp.ClientSession {
+	t.Helper()
 	httpClient := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Mcp-Method") == "subscriptions/listen" {
+			t.Error("SDK opened a background subscription for a static tool list")
+		}
 		req := r.Clone(r.Context())
 		req.Header.Set("Authorization", "Bearer sdk-test")
 		return s.Client().Transport.RoundTrip(req)
@@ -59,17 +76,62 @@ func connect(t *testing.T, s *httptest.Server) *mcp.ClientSession {
 	return session
 }
 
+func TestUnknownMethodKeepsSession(t *testing.T) {
+	const method = "example/unknown"
+	s := testServer(t, nil, true)
+	for _, version := range []string{"2025-11-25", "2026-07-28"} {
+		t.Run(version, func(t *testing.T) {
+			client := mcp.NewClient(&mcp.Implementation{Name: "integration", Version: "1"}, nil)
+			if err := mcp.AddSendingCustomMethod[*mcp.ListToolsParams, *mcp.ListToolsResult](client, method); err != nil {
+				t.Fatal(err)
+			}
+			session := connectClient(t, s, version, client)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			_, err := mcp.CallCustomMethod[*mcp.ListToolsParams, *mcp.ListToolsResult](ctx, session, method, &mcp.ListToolsParams{})
+			if rpcErr, ok := errors.AsType[*jsonrpc.Error](err); !ok || rpcErr.Code != -32601 {
+				t.Errorf("unknown method: got %v, want JSON-RPC -32601", err)
+			}
+			if list, err := session.ListTools(ctx, nil); err != nil || len(list.Tools) != 6 {
+				t.Fatalf("tools/list after unknown method: %v, %v", list, err)
+			}
+		})
+	}
+}
+
+func TestStaticToolList(t *testing.T) {
+	s := testServer(t, nil, true)
+	const version = "2026-07-28"
+	session := connectVersion(t, s, version, &mcp.ClientOptions{
+		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) {},
+	})
+	if tools := session.InitializeResult().Capabilities.Tools; tools == nil || tools.ListChanged {
+		t.Errorf("unexpected tool capabilities: %+v", tools)
+	}
+	if list, err := session.ListTools(t.Context(), nil); err != nil || len(list.Tools) != 6 {
+		t.Fatalf("tools/list: %v, %v", list, err)
+	}
+
+	// Even an explicit listen must finish without waiting for the client to disconnect.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req := rawRequest(t, s, "subscriptions/listen", object{"notifications": object{"toolsListChanged": true}})
+	resp, err := s.Client().Do(req.WithContext(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != 200 || !bytes.Contains(data, []byte(`"result"`)) || bytes.Contains(data, []byte(`"toolsListChanged":true`)) {
+		t.Fatalf("listen HTTP %d: %v, %s", resp.StatusCode, err, data)
+	}
+}
+
 // Exercise the sessionless profile independently of the SDK codec.
-func rawRPC(t *testing.T, s *httptest.Server, name string, args object) object {
+func rawRequest(t *testing.T, s *httptest.Server, method string, params object) *http.Request {
 	t.Helper()
 	const version = "2026-07-28"
-	method := "tools/list"
-	params := object{"_meta": object{"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientInfo": object{"name": "raw", "version": "1"}, "io.modelcontextprotocol/clientCapabilities": object{}}}
-	if name != "" {
-		method = "tools/call"
-		params["name"] = name
-		params["arguments"] = args
-	}
+	params["_meta"] = object{"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientInfo": object{"name": "raw", "version": "1"}, "io.modelcontextprotocol/clientCapabilities": object{}}
 	body, err := json.Marshal(object{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +145,19 @@ func rawRPC(t *testing.T, s *httptest.Server, name string, args object) object {
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("MCP-Protocol-Version", version)
 	req.Header.Set("Mcp-Method", method)
+	return req
+}
+
+func rawRPC(t *testing.T, s *httptest.Server, name string, args object) object {
+	t.Helper()
+	method := "tools/list"
+	params := object{}
+	if name != "" {
+		method = "tools/call"
+		params["name"] = name
+		params["arguments"] = args
+	}
+	req := rawRequest(t, s, method, params)
 	if name != "" {
 		req.Header.Set("Mcp-Name", name)
 	}

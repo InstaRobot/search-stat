@@ -43,6 +43,19 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 отсутствие совпадения и нулевой бюджет. При нулевом бюджете нет даже запроса дерева.
 При конфликте двух точных совпадений с частотами 3 и 9 сервер вернул 9 и `conflicting_count` в обоих порядках.
 Два клиента с разными ключами одновременно получили независимые выборки и остатки бюджета.
+В профиле MCP 2026-07-28 клиент SDK с обработчиком изменений списка получил шесть инструментов
+без фоновой подписки. Прямой запрос `subscriptions/listen` завершился без активной подписки.
+В обоих профилях MCP неизвестный метод вернул ошибку JSON-RPC `-32601`. Следующий вызов
+`tools/list` в той же сессии вернул шесть инструментов. В профиле 2025-11-25 отдельно
+проверено сохранение строкового и числового идентификаторов, включая число 9007199254740993.
+Интервал между отправками Wordstat проверен в двух сценариях. В первом подключения
+заняли 150 и 60 мс. Во втором подключения были мгновенными, а первая запись задержалась
+на 90 мс. До исправлений в обоих сценариях интервал составлял 10 мс.
+После исправлений он составил не менее 100 мс. Оба запроса ушли до получения первого ответа.
+При ошибке DNS для первой фразы вторая получила результат в пределах одного платного вызова и 2 копеек.
+При зависании TLS тест подтвердил возврат резерва и закрытие соединения после отмены запроса.
+Второй агент смог отменить ожидание в очереди и повторно использовать весь бюджет и платный слот.
+При обрыве после отправки сервер сохранил оценку в 2 копейки и установил `uncertain=true`.
 При задержке второго запроса топа клиент получил первый результат до истечения срока HTTP-запроса.
 После перезапуска отозванный ключ получил 401, сохранённый ключ — 200, чужой Origin — 403.
 
@@ -52,8 +65,8 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 
 | Сценарий | p95 | Предел |
 |---|---:|---:|
-| keyword_metrics, одна фраза | 202,316 мс | 1 с |
-| topic_candidates, 25 платных вызовов на заглушках | 2,625 с | 5 с |
+| keyword_metrics, одна фраза | 202,267 мс | 1 с |
+| topic_candidates, 25 платных вызовов на заглушках | 2,624 с | 5 с |
 
 `sh scripts/container-smoke.sh` проверил состав слоёв, UID 65532, доступ и состояние
 процесса с двумя конфигурациями одного образа и отказ при отсутствии ключа.
@@ -71,8 +84,8 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 | FR-001 | Version | FormatCheckRejectsUnformattedFile |
 | FR-002 | Load | Invalid, ProviderKeyMustDifferFromAgentKeys |
 | FR-003 | CandidateEvidence | RequestKeys |
-| FR-004 | ExactBudget | UnlimitedMoney |
-| FR-005 | SharedLimits | SingleAttempt, NetworkFailures |
+| FR-004 | ExactBudget, DialFailurePreservesNextPhraseBudget | UnlimitedMoney |
+| FR-005 | SharedLimits, WordstatPacesWritesAfterConnectionSetup, WordstatPacesDelayedWrite | SingleAttempt, NetworkFailures, FailureBeforeConnection, StalledTLSHandshake, DisconnectAfterSendKeepsCharge |
 | FR-006 | MarketScope, ReleaseMarket | NoGlobalFallback |
 | FR-007 | Expression | ExpressionRestrictions, KeywordHistory |
 | FR-008 | TopEvidence | InvalidTop |
@@ -88,7 +101,7 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 | FR-018 | TopicHistory | TopicsOptionalFeed, BlankTrendFilterBeforeLookup, DuplicateSeedFailureIndex, HistoryCountsDispatchesAndPreservesValidWindow |
 | FR-019 | FreeCapabilities | FreeCapabilities |
 | FR-020 | AccessAfterRestart/revoked, AccessAfterRestart/retained | AccessAfterRestart/foreign |
-| FR-021 | AC024_1_Clients, IntegerLimits | AC024_2_InvalidField, MalformedJSON, RejectedHTTPRequests, RejectBatchBeforeDispatch, RegionValidationSource, HistoryResponseLimit, TruncatedRankings |
+| FR-021 | AC024_1_Clients, IntegerLimits, StaticToolList, UnknownMethodKeepsSession | AC024_2_InvalidField, MalformedJSON, LegacyUnknownMethod, RejectedHTTPRequests, RejectBatchBeforeDispatch, RegionValidationSource, HistoryResponseLimit, TruncatedRankings |
 | FR-022 | Health | ShutdownAndCapacity, LogAllowlist, PartialDeadline |
 | FR-023 | ConcurrentAgents, ConcurrentMCPBudgets | PartialDeadline |
 | FR-024 | AC024_1_Clients, Performance, coverage.sh | AC024_2_Coverage, AC024_2_ResponseShape |

@@ -1,10 +1,12 @@
 package provider
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -108,6 +110,85 @@ func TestSharedLimits(t *testing.T) {
 
 }
 
+func TestWordstatPacesWritesAfterConnectionSetup(t *testing.T) {
+	checkWordstatPacing(t, 150*time.Millisecond, 60*time.Millisecond, 0)
+}
+
+func TestWordstatPacesDelayedWrite(t *testing.T) {
+	checkWordstatPacing(t, 0, 0, 90*time.Millisecond)
+}
+
+type delayedWriteConn struct {
+	net.Conn
+	delay time.Duration
+}
+
+func (c *delayedWriteConn) Write(p []byte) (int, error) {
+	time.Sleep(c.delay)
+	c.delay = 0
+	return c.Conn.Write(p)
+}
+
+func checkWordstatPacing(t *testing.T, firstDial, secondDial, firstWrite time.Duration) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		g := newLimits()
+		writes := make(chan time.Time, 2)
+		done := make(chan *Failure, 2)
+		respond := make(chan struct{})
+		for i, delay := range []time.Duration{firstDial, secondDial} {
+			c := NewClient("demo")
+			c.limits = g
+			// Vary connection setup and the first write independently.
+			c.wordstat.Transport.(*http.Transport).DialTLSContext = func(context.Context, string, string) (net.Conn, error) {
+				time.Sleep(delay)
+				conn, peer := net.Pipe()
+				go func() {
+					defer peer.Close()
+					req, err := http.ReadRequest(bufio.NewReader(peer))
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					defer req.Body.Close()
+					writes <- time.Now()
+					if _, err := io.Copy(io.Discard, req.Body); err != nil {
+						t.Error(err)
+						return
+					}
+					<-respond
+					io.WriteString(peer, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+				}()
+				if i == 0 && firstWrite > 0 {
+					return &delayedWriteConn{Conn: conn, delay: firstWrite}, nil
+				}
+				return conn, nil
+			}
+			go func() {
+				_, fail := c.Wordstat(t.Context(), budget.New(nil, 1), budget.Top, []byte("{}"))
+				done <- fail
+			}()
+			synctest.Wait()
+		}
+		// Both requests must be on the wire before either response arrives.
+		time.Sleep(time.Second)
+		synctest.Wait()
+		close(respond)
+		if len(writes) != 2 {
+			t.Fatal("requests blocked waiting for a response")
+		}
+		first, second := <-writes, <-writes
+		if gap := second.Sub(first); gap < 100*time.Millisecond {
+			t.Errorf("only %v between Wordstat writes", gap)
+		}
+		for range 2 {
+			if fail := <-done; fail != nil {
+				t.Fatal(fail)
+			}
+		}
+	})
+}
+
 func TestSingleAttempt(t *testing.T) {
 	for _, tc := range []struct {
 		status int
@@ -143,6 +224,112 @@ func TestSingleAttempt(t *testing.T) {
 				t.Fatal(u)
 			}
 		})
+	}
+}
+
+func TestFailureBeforeConnection(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  string
+		code model.Code
+	}{
+		{"rejected header", "invalid\x00value", model.ProviderUnavailable},
+		{"DNS timeout", "demo", model.ProviderTimeout},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewClient(tc.key)
+			c.limits = newLimits()
+			c.wordstat.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
+				return nil, &net.DNSError{IsTimeout: true, Err: "timeout"}
+			}
+			l := budget.New(new(int64(2)), 1)
+			if _, fail := c.Wordstat(t.Context(), l, budget.Top, []byte("{}")); fail == nil || fail.Code != tc.code {
+				t.Fatalf("failure=%v want=%s", fail, tc.code)
+			}
+			if u := l.Usage(); u.PaidCalls != 0 || u.Top != 0 || u.EstimatedKopecks != 0 || *u.RemainingKopecks != 2 || u.Uncertain {
+				t.Fatalf("charged before connection: %+v", u)
+			}
+		})
+	}
+}
+
+func TestStalledTLSHandshake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := NewClient("demo")
+		c.limits = newLimits()
+		conn, peer := net.Pipe()
+		defer peer.Close()
+		c.wordstat.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
+			return conn, nil
+		}
+		// Read the ClientHello but never send a ServerHello.
+		closed := make(chan int64, 1)
+		go func() {
+			n, _ := io.Copy(io.Discard, peer)
+			closed <- n
+		}()
+		l := budget.New(new(int64(2)), 1)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		done := make(chan *Failure, 1)
+		go func() {
+			_, fail := c.Wordstat(ctx, l, budget.Top, []byte("{}"))
+			done <- fail
+		}()
+		synctest.Wait()
+		// An agent queued behind the handshake can still cancel and reuse its slot.
+		other := NewClient("other")
+		other.limits = c.limits
+		other.wordstat.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+			return reply(200), nil
+		})
+		funds := budget.New(new(int64(2)), 1)
+		short, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		defer stop()
+		if _, fail := other.Wordstat(short, funds, budget.Top, []byte("{}")); fail == nil || fail.Code != model.Deadline {
+			t.Fatal("queued call", fail)
+		}
+		if u := funds.Usage(); u.PaidCalls != 0 || *u.RemainingKopecks != 2 || u.Uncertain {
+			t.Fatalf("charged while queued: %+v", u)
+		}
+		if fail := <-done; fail == nil || fail.Code != model.Deadline {
+			t.Fatal(fail)
+		}
+		if _, fail := other.Wordstat(t.Context(), funds, budget.Top, []byte("{}")); fail != nil {
+			t.Fatal("next call after handshake cancellation", fail)
+		}
+		time.Sleep(8 * time.Second)
+		synctest.Wait()
+		select {
+		case n := <-closed:
+			if n == 0 {
+				t.Error("TLS handshake never started")
+			}
+		default:
+			t.Error("TLS connection outlived the provider timeout")
+		}
+		if u := l.Usage(); u.PaidCalls != 0 || u.Top != 0 || u.EstimatedKopecks != 0 || *u.RemainingKopecks != 2 || u.Uncertain {
+			t.Fatalf("charged during handshake: %+v", u)
+		}
+	})
+}
+
+func TestDisconnectAfterSendKeepsCharge(t *testing.T) {
+	s := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	}))
+	defer s.Close()
+	c := NewClientWithTransport("demo", roundTrip(func(r *http.Request) (*http.Response, error) {
+		r = r.Clone(r.Context())
+		r.URL.Host = strings.TrimPrefix(s.URL, "https://")
+		return s.Client().Transport.RoundTrip(r)
+	}))
+	l := budget.New(new(int64(2)), 1)
+	if _, fail := c.Wordstat(t.Context(), l, budget.Top, []byte("{}")); fail == nil || fail.Code != model.ProviderUnavailable {
+		t.Fatal(fail)
+	}
+	if u := l.Usage(); u.PaidCalls != 1 || u.Top != 1 || u.EstimatedKopecks != 2 || *u.RemainingKopecks != 0 || !u.Uncertain {
+		t.Fatalf("unconfirmed charge lost: %+v", u)
 	}
 }
 

@@ -297,6 +297,40 @@ func TestMalformedJSON(t *testing.T) {
 	}
 }
 
+func TestLegacyUnknownMethod(t *testing.T) {
+	h, f := setup()
+	for _, tc := range []struct {
+		id, accept string
+		status     int
+	}{
+		{`"lookup-123"`, "application/json, text/event-stream", 200},
+		{`9007199254740993`, "application/json, text/event-stream", 200},
+		{`"bad-accept"`, "text/plain", 400},
+	} {
+		body := `{"jsonrpc":"2.0","id":` + tc.id + `,"method":"example/unknown","params":{}}`
+		r := httptest.NewRequest("POST", "/mcp", bytes.NewBufferString(body))
+		r.Header.Set("Authorization", "Bearer test")
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", tc.accept)
+		r.Header.Set("MCP-Protocol-Version", "2025-11-25")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || f.calls.Load() != 0 {
+			t.Errorf("id %s: HTTP %d, provider calls %d, body %s", tc.id, w.Code, f.calls.Load(), w.Body)
+		}
+		if tc.status == 200 {
+			var msg struct {
+				JSONRPC string
+				ID      json.RawMessage
+				Error   struct{ Code int }
+			}
+			if json.Unmarshal(w.Body.Bytes(), &msg) != nil || msg.JSONRPC != "2.0" || string(msg.ID) != tc.id || msg.Error.Code != -32601 {
+				t.Errorf("id %s: invalid method error %s", tc.id, w.Body)
+			}
+		}
+	}
+}
+
 func TestListFailures(t *testing.T) {
 	for _, src := range []model.Source{model.Wordstat, model.GoogleTrendsRSS} {
 		for _, code := range []model.Code{model.RateLimited, model.ProviderTimeout, model.ProviderUnavailable, model.Deadline, model.CallLimit, model.BudgetExhausted} {

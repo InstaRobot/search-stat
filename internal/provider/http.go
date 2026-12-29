@@ -6,7 +6,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
@@ -35,7 +39,12 @@ type Client struct {
 }
 
 func NewClient(key string) *Client {
-	return &Client{wordstat: newHTTP(), rss: newHTTP(), limits: processLimits, key: key}
+	return &Client{
+		wordstat: newHTTP(cap(processLimits.wordstat)),
+		rss:      newHTTP(cap(processLimits.rss)),
+		limits:   processLimits,
+		key:      key,
+	}
 }
 
 // NewClientWithTransport replaces only HTTP I/O, retaining process-wide limits.
@@ -45,10 +54,17 @@ func NewClientWithTransport(key string, transport http.RoundTripper) *Client {
 	return c
 }
 
-func newHTTP() *http.Client {
+func newHTTP(maxConns int) *http.Client {
+	const timeout = 8 * time.Second
 	return &http.Client{
-		Transport:     &http.Transport{IdleConnTimeout: 90 * time.Second},
-		Timeout:       8 * time.Second,
+		// net/http can continue dialing after the caller has stopped waiting.
+		Transport: &http.Transport{
+			DialContext:         (&net.Dialer{Timeout: timeout}).DialContext,
+			TLSHandshakeTimeout: timeout,
+			MaxConnsPerHost:     maxConns,
+			IdleConnTimeout:     90 * time.Second,
+		},
+		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -76,6 +92,10 @@ func (c *Client) Wordstat(ctx context.Context, l *budget.Ledger, m budget.Method
 		return nil, &Failure{Code: model.InternalError}
 	}
 	req.GetBody = nil // A paid POST must never be replayed.
+	// Present a streaming body while retaining ContentLength. Go's HTTP/1
+	// transport flushes headers before reading a stream. With a bare
+	// bytes.Reader, WroteRequest can run before the first connection write.
+	req.Body = struct{ io.ReadCloser }{req.Body}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Api-Key "+c.key)
 	return c.dispatch(req, l, m, c.wordstat, c.limits.wordstat)
@@ -92,10 +112,11 @@ func (c *Client) RSS(ctx context.Context, l *budget.Ledger, geo string) ([]byte,
 	return c.dispatch(req, l, budget.RSS, c.rss, c.limits.rss)
 }
 
-func (g *limits) start(ctx context.Context, r *budget.Reservation) bool {
+// acquireStart reserves the next Wordstat start. Its caller must signal
+// started once the write has been attempted, including on transport failure.
+func (g *limits) acquireStart(ctx context.Context) bool {
 	select {
 	case g.pace <- struct{}{}:
-		defer func() { <-g.pace }()
 	case <-ctx.Done():
 		return false
 	}
@@ -105,14 +126,18 @@ func (g *limits) start(ctx context.Context, r *budget.Reservation) bool {
 		select {
 		case <-timer.C:
 		case <-ctx.Done():
-			return false
 		}
 	}
-	if ctx.Err() != nil || !r.Send() {
+	if ctx.Err() != nil {
+		<-g.pace
 		return false
 	}
-	g.next = time.Now().Add(100 * time.Millisecond)
 	return true
+}
+
+func (g *limits) started() {
+	g.next = time.Now().Add(100 * time.Millisecond)
+	<-g.pace
 }
 
 func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, client *http.Client, slots chan struct{}) ([]byte, *Failure) {
@@ -130,20 +155,41 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 		r.Release()
 		return nil, &Failure{Code: model.Deadline}
 	}
-	var sent bool
-	if m == budget.RSS {
-		sent = ctx.Err() == nil && r.Send()
-	} else {
-		sent = c.limits.start(ctx, r)
-	}
+	ready := ctx.Err() == nil && (m == budget.RSS || c.limits.acquireStart(ctx))
 	ops.Queue(ctx, time.Since(queued))
-	if !sent {
+	if !ready {
 		r.Release()
 		return nil, &Failure{Code: model.Deadline}
 	}
-	resp, err := client.Do(req)
+	// Hold the reservation during DNS, TCP and TLS. Once a connection is
+	// available a failed write can no longer be assumed non-billable.
+	var traced atomic.Bool
+	trace := &httptrace.ClientTrace{
+		GetConn: func(string) { traced.Store(true) },
+		GotConn: func(httptrace.GotConnInfo) { r.Send() },
+	}
+	_, standard := client.Transport.(*http.Transport)
+	if m != budget.RSS {
+		if standard {
+			// DNS and TLS can take longer than the pacing interval. Hand off
+			// after the write, without waiting for the provider's response.
+			started := sync.OnceFunc(c.limits.started)
+			trace.WroteRequest = func(httptrace.WroteRequestInfo) { started() }
+			defer started() // A dial or handshake failure has no write callback.
+		} else {
+			// Injected transports may have no trace hooks. Pace RoundTrip calls.
+			c.limits.started()
+		}
+	}
+	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	if !standard && !traced.Load() {
+		// A custom RoundTripper without trace hooks cannot prove non-delivery.
+		r.Send()
+	}
 	if err != nil {
-		r.Settle(budget.Uncertain)
+		if !r.Release() {
+			r.Settle(budget.Uncertain)
+		}
 		return nil, transportFailure(ctx, err)
 	}
 	defer resp.Body.Close()
@@ -179,7 +225,7 @@ func transportFailure(ctx context.Context, err error) *Failure {
 	if ctx.Err() != nil {
 		return &Failure{Code: model.Deadline}
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	if e, ok := errors.AsType[net.Error](err); errors.Is(err, context.DeadlineExceeded) || (ok && e.Timeout()) {
 		return &Failure{Code: model.ProviderTimeout}
 	}
 	return &Failure{Code: model.ProviderUnavailable}

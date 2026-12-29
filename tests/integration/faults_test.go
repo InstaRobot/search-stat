@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -203,6 +204,34 @@ func TestDuplicateAndBudget(t *testing.T) {
 	out = f.TopicCandidates(t.Context(), budget.New(nil, 1), in)
 	if out.Status != model.Error || out.Issues[0].Code != model.UnsupportedMarket || sent.Load() != 2 {
 		t.Fatal(out)
+	}
+}
+
+func TestDialFailurePreservesNextPhraseBudget(t *testing.T) {
+	tr := &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.DNSError{IsNotFound: true, Err: "no such host"}
+	}}
+	top := 0
+	f := fixture(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/v2/wordstat/topRequests" {
+			top++
+			if top == 1 {
+				return tr.RoundTrip(r)
+			}
+		}
+		return normal(r)
+	})
+	out := f.KeywordMetrics(t.Context(), budget.New(new(int64(2)), 1), service.MetricsInput{
+		Market: "RU", Phrases: []string{"чай", "кофе"}, Window: "rolling_30d",
+	})
+	if out.Status != model.Partial || len(out.Rows) != 2 || len(out.Issues) != 1 ||
+		out.Rows[0].Reason == nil || *out.Rows[0].Reason != model.ProviderUnavailable ||
+		out.Rows[1].Count30D == nil || *out.Rows[1].Count30D != 7 {
+		t.Fatalf("metrics after failed dial: %+v, rows: %+v", out.Result, out.MetricsData)
+	}
+	u := out.Usage
+	if top != 2 || u.Tree != 1 || u.Top != 1 || u.PaidCalls != 1 || u.EstimatedKopecks != 2 || *u.RemainingKopecks != 0 || u.Uncertain {
+		t.Fatalf("attempts=%d usage=%+v", top, u)
 	}
 }
 
