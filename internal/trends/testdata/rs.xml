@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:ht="https://trends.google.com/trending/rss">
+  <channel>
+    <link>https://trends.google.com/trending/rss?hl=sr&amp;geo=RS</link>
+    <item>
+      <title>Мобилна веза</title>
+      <ht:approx_traffic>100+</ht:approx_traffic>
+      <pubDate>Tue, 29 Dec 2026 00:15:00 +0100</pubDate>
+      <link>https://example.invalid/ignored?geo=RU</link>
+    </item>
+    <item><title>Niš &amp; Beograd</title></item>
+  </channel>
+</rss>

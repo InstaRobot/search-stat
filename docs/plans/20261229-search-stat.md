@@ -234,14 +234,14 @@ FR-011 · E2 · 3 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-sear
 
 FR-012 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Учитывать namespace XML, код рынка, обе азбуки, диапазон трафика и пустую ленту. Не открывать ссылки из неё.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/trends` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Сформировать URL по коду страны, разобрать XML с пространством имён и даты RFC 1123, проверить соответствие географии. Сохранить текст диапазона. (source: T-112)
-- [ ] Verify: AC-012-1: Given лента RS содержит кириллицу и 100+. When вызван google_trending_now. Then исходный заголовок и отметка сохранены, нет запросов Wordstat. (test: internal/trends/feed_test.go)
-- [ ] Verify: AC-012-2: Given лента повреждена или для иной страны. When выполнен сценарий «Лента текущих трендов». Then ошибка отличается от корректной пустой ленты. (test: internal/trends/feed_test.go)
-- [ ] Повторить `go test -count=1 ./internal/trends` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/trends` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Сформировать URL по коду страны, разобрать XML с пространством имён и даты RFC 1123, проверить соответствие географии. Сохранить текст диапазона. (source: T-112)
+- [x] Verify: AC-012-1: Given лента RS содержит кириллицу и 100+. When вызван google_trending_now. Then исходный заголовок и отметка сохранены, нет запросов Wordstat. (test: internal/trends/feed_test.go)
+- [x] Verify: AC-012-2: Given лента повреждена или для иной страны. When выполнен сценарий «Лента текущих трендов». Then ошибка отличается от корректной пустой ленты. (test: internal/trends/feed_test.go)
+- [x] Повторить `go test -count=1 ./internal/trends` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 13: Подбор по словарю
 
