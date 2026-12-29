@@ -23,6 +23,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func checkClose(t *testing.T, c io.Closer) {
+	t.Helper()
+	if err := c.Close(); err != nil {
+		t.Error(err)
+	}
+}
+
 func testServer(t *testing.T, fn transport, disabled bool) *httptest.Server {
 	srv := httptest.NewTLSServer(testHandler(t, fn, disabled))
 	t.Cleanup(srv.Close)
@@ -69,7 +76,7 @@ func connectClient(t *testing.T, s *httptest.Server, version string, client *mcp
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { session.Close() })
+	t.Cleanup(func() { checkClose(t, session) })
 	if session.InitializeResult().ProtocolVersion != version {
 		t.Fatal("unexpected negotiated version")
 	}
@@ -99,6 +106,19 @@ func TestUnknownMethodKeepsSession(t *testing.T) {
 	}
 }
 
+func TestMissingParamsKeepsSession(t *testing.T) {
+	session := connect(t, testServer(t, nil, true))
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	err := session.SetLoggingLevel(ctx, nil) //nolint:staticcheck // SA1019: exercise the legacy 2025-11-25 method with missing params.
+	if rpcErr, ok := errors.AsType[*jsonrpc.Error](err); !ok || rpcErr.Code != -32602 {
+		t.Errorf("missing params: got %v, want JSON-RPC -32602", err)
+	}
+	if list, err := session.ListTools(ctx, nil); err != nil || len(list.Tools) != 6 {
+		t.Fatalf("tools/list after missing params: %v, %v", list, err)
+	}
+}
+
 func TestStaticToolList(t *testing.T) {
 	s := testServer(t, nil, true)
 	const version = "2026-07-28"
@@ -120,7 +140,7 @@ func TestStaticToolList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer checkClose(t, resp.Body)
 	data, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != 200 || !bytes.Contains(data, []byte(`"result"`)) || bytes.Contains(data, []byte(`"toolsListChanged":true`)) {
 		t.Fatalf("listen HTTP %d: %v, %s", resp.StatusCode, err, data)
@@ -165,7 +185,7 @@ func rawRPC(t *testing.T, s *httptest.Server, name string, args object) object {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer checkClose(t, resp.Body)
 	var msg struct {
 		JSONRPC string
 		ID      int

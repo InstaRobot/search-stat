@@ -40,8 +40,8 @@ type Client struct {
 
 func NewClient(key string) *Client {
 	return &Client{
-		wordstat: newHTTP(cap(processLimits.wordstat)),
-		rss:      newHTTP(cap(processLimits.rss)),
+		wordstat: newHTTP(cap(processLimits.wordstat), false),
+		rss:      newHTTP(cap(processLimits.rss), true),
 		limits:   processLimits,
 		key:      key,
 	}
@@ -54,7 +54,7 @@ func NewClientWithTransport(key string, transport http.RoundTripper) *Client {
 	return c
 }
 
-func newHTTP(maxConns int) *http.Client {
+func newHTTP(maxConns int, disableKeepAlives bool) *http.Client {
 	const timeout = 8 * time.Second
 	return &http.Client{
 		// net/http can continue dialing after the caller has stopped waiting.
@@ -63,6 +63,9 @@ func newHTTP(maxConns int) *http.Client {
 			TLSHandshakeTimeout: timeout,
 			MaxConnsPerHost:     maxConns,
 			IdleConnTimeout:     90 * time.Second,
+			// A reused connection lets net/http replay an RSS GET on EOF
+			// after the provider received it, bypassing the per-call ledger.
+			DisableKeepAlives: disableKeepAlives,
 		},
 		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -192,7 +195,7 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 		}
 		return nil, transportFailure(ctx, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // Closing cannot change the charge.
 	status := resp.StatusCode
 	if status < 200 || status >= 300 {
 		outcome := budget.Uncertain

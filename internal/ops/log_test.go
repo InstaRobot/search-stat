@@ -18,7 +18,9 @@ func TestLogAllowlist(t *testing.T) {
 	h := Observe(&buf, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		Record(r.Context(), r.Header.Get("Tool"), model.Status(r.Header.Get("Status")), budget.Usage{Top: 2, Currency: "secret"})
 		Queue(r.Context(), time.Millisecond)
-		w.Write([]byte("secret"))
+		if _, err := w.Write([]byte("secret")); err != nil {
+			t.Error(err)
+		}
 	}))
 	for _, tool := range []string{"keyword_ideas", "secret"} {
 		r := httptest.NewRequest("POST", "/secret", nil)

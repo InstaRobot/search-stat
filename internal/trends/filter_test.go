@@ -86,3 +86,20 @@ func TestFilterSeedAndOperators(t *testing.T) {
 		t.Error("missing literal seed match")
 	}
 }
+
+func TestLiteralFilterSkipsSeedStopWords(t *testing.T) {
+	for _, lang := range []string{"", "en"} {
+		f := NewFilter(lang, []string{"интернет В турции", "put ZA more", "пут У град"}, []string{"за нас"}, nil)
+		for title, want := range map[string]string{
+			"погода в москве": "",
+			"vreme za vikend": "",
+			"време у селу":    "",
+			"в Турции":        "турции",
+			"за нас":          "за нас",
+		} {
+			if got := f.Match(title); got != want {
+				t.Errorf("language %q: %q matched %q, want %q", lang, title, got, want)
+			}
+		}
+	}
+}

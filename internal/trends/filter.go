@@ -49,12 +49,17 @@ func NewFilter(language string, seeds, include, exclude []string) Filter {
 	f := Filter{forms: dictionaries[language]}
 	f.include = f.phrases(include)
 	f.exclude = f.phrases(exclude)
+	const ruStop = "в и на для по из от с как"
+	const srStop = "u i za na iz у и за на из"
 	var stop []string
 	switch language {
 	case "ru":
-		stop = strings.Fields("в и на для по из от с как")
+		stop = strings.Fields(ruStop)
 	case "sr":
-		stop = strings.Fields("u i za na iz у и за на из")
+		stop = strings.Fields(srStop)
+	default:
+		// Literal matching still skips service words from both seed lists.
+		stop = strings.Fields(ruStop + " " + srStop)
 	}
 	for _, seed := range seeds {
 		for _, word := range tokens(seed) {

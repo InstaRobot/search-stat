@@ -27,12 +27,12 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		// Load returns only fixed field names, never a value or path.
-		json.NewEncoder(os.Stderr).Encode(map[string]string{"status": "invalid_config", "field": err.Error()})
+		_ = json.NewEncoder(os.Stderr).Encode(map[string]string{"status": "invalid_config", "field": err.Error()})
 		os.Exit(1)
 	}
 	s := newServer(ctx, cfg, provider.NewClient(cfg.Wordstat.Key), os.Stderr)
 	if serve(ctx, s) != nil {
-		os.Stderr.WriteString("{\"status\":\"server_error\"}\n")
+		_, _ = os.Stderr.WriteString("{\"status\":\"server_error\"}\n")
 		os.Exit(1)
 	}
 }
@@ -47,7 +47,7 @@ func serve(ctx context.Context, s *http.Server) error {
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := s.Shutdown(shutdown); err != nil {
-			s.Close()
+			_ = s.Close() // Keep the original shutdown failure.
 			return err
 		}
 		if err := <-done; err != http.ErrServerClosed {
@@ -68,25 +68,17 @@ func newServer(ctx context.Context, cfg *config.Config, c client, logs io.Writer
 		RSS:            c, FeedConfig: cfg.GoogleTrendsRSS,
 	})
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /live", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "live\n") })
+	mux.HandleFunc("GET /live", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "live\n") })
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, _ *http.Request) {
 		if ctx.Err() != nil {
-			http.Error(w, "stopping", 503)
+			http.Error(w, "stopping", http.StatusServiceUnavailable)
 			return
 		}
-		io.WriteString(w, "ready\n")
+		_, _ = io.WriteString(w, "ready\n")
 	})
-	slots := make(chan struct{}, 16)
 	mux.Handle("/mcp", ops.Observe(logs, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
-			http.Error(w, "stopping", 503)
-			return
-		}
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		default:
-			http.Error(w, "busy", 429)
+			http.Error(w, "stopping", http.StatusServiceUnavailable)
 			return
 		}
 		call, cancel := context.WithTimeout(r.Context(), time.Minute)

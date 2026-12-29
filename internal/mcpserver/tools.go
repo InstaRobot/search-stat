@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/InstaRobot/search-stat/internal/access"
@@ -47,7 +48,7 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 		// hold a request slot open for a subscription.
 		Capabilities: &mcp.ServerCapabilities{
 			Tools:   &mcp.ToolCapabilities{},
-			Logging: &mcp.LoggingCapabilities{}, // Preserve the SDK's legacy default.
+			Logging: &mcp.LoggingCapabilities{}, //nolint:staticcheck // SA1019: retain the SDK's logging capability for MCP 2025-11-25 clients.
 		},
 	})
 	register(server, tools["search_capabilities"], s.SearchCapabilities)
@@ -162,25 +163,48 @@ func list[T any](now func() time.Time, l *budget.Ledger, market string, source m
 type requestKey struct{}
 
 func boundedBody(next http.Handler) http.Handler {
+	active := &activeCalls{calls: make(map[*callHandle]struct{})}
+	// Uploads and cancellations have their own limits, independent of active calls.
+	uploads := make(chan struct{}, maxCalls)
+	cancellations := make(chan struct{}, maxCalls)
+	const cancelMethod = "notifications/cancelled"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || typ != "application/json" {
-			http.Error(w, "unsupported media type", 415)
+			http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
 			return
 		}
+		// The header only selects a reader pool. The body and the SDK's 202
+		// still determine cancellation. Legacy requests may lack the header,
+		// so allow a brief burst of readers to drain before rejecting them.
+		pending := uploads
+		if r.Header.Get("Mcp-Method") == cancelMethod {
+			pending = cancellations
+		}
+		select {
+		case pending <- struct{}{}:
+		case <-r.Context().Done():
+			http.Error(w, "request cancelled", http.StatusRequestTimeout)
+			return
+		case <-time.After(100 * time.Millisecond):
+			http.Error(w, "busy", http.StatusTooManyRequests)
+			return
+		}
+		releasePending := sync.OnceFunc(func() { <-pending })
+		defer releasePending()
 		const limit = 256 << 10
 		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 		if len(body) > limit {
-			http.Error(w, "request too large", 413)
+			http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 		if err != nil {
-			http.Error(w, "bad request", 400)
+			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
 		if !json.Valid(body) {
 			w.Header().Set("Content-Type", "application/json")
-			io.WriteString(w, `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`)
+			_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`)
 			return
 		}
 		// One HTTP request owns one tool slot and one usage record. The SDK
@@ -189,29 +213,43 @@ func boundedBody(next http.Handler) http.Handler {
 			http.Error(w, "batch requests are not supported", http.StatusBadRequest)
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		r = r.WithContext(context.WithValue(r.Context(), requestKey{}, r.Context()))
-		if version := r.Header.Get("MCP-Protocol-Version"); version == "2025-11-25" || version == "" {
-			legacy := &legacyResponse{ResponseWriter: w}
-			next.ServeHTTP(legacy, r)
-			legacy.finish(body)
-			return
+		msg, _ := jsonrpc.DecodeMessage(body) // The SDK rejects invalid messages.
+		req, _ := msg.(*jsonrpc.Request)
+		response := &rpcResponse{ResponseWriter: w}
+		if req != nil && !req.IsCall() && req.Method == cancelMethod {
+			// A cancellation must be able to release a slot even at capacity.
+			response.onAccepted = active.target(access.AgentID(r.Context()), req.Params)
+		} else {
+			ctx, release := active.begin(r.Context(), req)
+			if release == nil {
+				http.Error(w, "busy", http.StatusTooManyRequests)
+				return
+			}
+			defer release()
+			releasePending() // The active call now accounts for this body.
+			r = r.WithContext(context.WithValue(r.Context(), requestKey{}, ctx))
 		}
-		next.ServeHTTP(w, r)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next.ServeHTTP(response, r)
+		response.finish(req)
 	})
 }
 
-// SDK v1.9.1 sends a plain HTTP 400 for unknown legacy methods, which closes
-// the client session. Capture only plain rejections so the SDK still validates
-// HTTP headers and owns the method registry. Normal responses stream directly.
-type legacyResponse struct {
+// SDK v1.9.1 sends a plain HTTP 400 for unknown legacy methods and missing
+// required params, which closes the client session. Capture only plain
+// rejections. The SDK still validates HTTP headers and owns the method registry.
+type rpcResponse struct {
 	http.ResponseWriter
-	rejection *bytes.Buffer
+	rejection  *bytes.Buffer
+	onAccepted context.CancelFunc
 }
 
-func (w *legacyResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *rpcResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func (w *legacyResponse) WriteHeader(status int) {
+func (w *rpcResponse) WriteHeader(status int) {
+	if status == http.StatusAccepted && w.onAccepted != nil {
+		w.onAccepted()
+	}
 	if status == http.StatusBadRequest && w.Header().Get("Content-Type") == "text/plain; charset=utf-8" {
 		w.rejection = new(bytes.Buffer)
 		return
@@ -219,40 +257,41 @@ func (w *legacyResponse) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
-func (w *legacyResponse) Write(p []byte) (int, error) {
+func (w *rpcResponse) Write(p []byte) (int, error) {
 	if w.rejection != nil {
 		return w.rejection.Write(p)
 	}
 	return w.ResponseWriter.Write(p)
 }
 
-func (w *legacyResponse) finish(body []byte) {
+func (w *rpcResponse) finish(req *jsonrpc.Request) {
 	if w.rejection == nil {
 		return
 	}
-	if data := legacyMethodError(w.rejection.Bytes(), body); data != nil {
+	if data := protocolError(w.rejection.Bytes(), req); data != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.ResponseWriter.Write(data)
+		_, _ = w.ResponseWriter.Write(data)
 		return
 	}
 	w.ResponseWriter.WriteHeader(http.StatusBadRequest)
-	w.ResponseWriter.Write(w.rejection.Bytes())
+	_, _ = w.ResponseWriter.Write(w.rejection.Bytes())
 }
 
-func legacyMethodError(rejection, body []byte) []byte {
-	// Match the pinned SDK's ErrNotHandled only, leaving transport errors alone.
-	if !bytes.HasPrefix(rejection, []byte("JSON RPC not handled: ")) {
+func protocolError(rejection []byte, req *jsonrpc.Request) []byte {
+	if req == nil || !req.IsCall() {
 		return nil
 	}
-	msg, err := jsonrpc.DecodeMessage(body)
-	req, ok := msg.(*jsonrpc.Request)
-	if err != nil || !ok || !req.IsCall() {
+	// Match only the pinned SDK's protocol rejections, leaving HTTP errors alone.
+	var rpcErr *jsonrpc.Error
+	switch {
+	case bytes.HasPrefix(rejection, []byte("JSON RPC not handled: ")):
+		rpcErr = &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "Method not found"}
+	case len(req.Params) == 0 && string(bytes.TrimSpace(rejection)) == `invalid request: missing required "params"`:
+		rpcErr = &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "Missing required params"}
+	default:
 		return nil
 	}
-	data, err := jsonrpc.EncodeMessage(&jsonrpc.Response{
-		ID:    req.ID,
-		Error: &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "Method not found"},
-	})
+	data, err := jsonrpc.EncodeMessage(&jsonrpc.Response{ID: req.ID, Error: rpcErr})
 	if err != nil {
 		return nil
 	}

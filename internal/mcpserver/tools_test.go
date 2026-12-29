@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
@@ -196,6 +198,37 @@ func TestRejectedHTTPRequests(t *testing.T) {
 	}
 }
 
+func TestCancellationDuringStalledUploads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, f := setup()
+		post := func(method string, body io.Reader) int {
+			r := httptest.NewRequest("POST", "/mcp", body)
+			r.Header.Set("Authorization", "Bearer test")
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Accept", "application/json, text/event-stream")
+			r.Header.Set("MCP-Protocol-Version", "2026-07-28")
+			r.Header.Set("Mcp-Method", method)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			return w.Code
+		}
+		// Leave every ordinary upload waiting for its first byte.
+		reader, writer := io.Pipe()
+		defer func() { _ = writer.Close() }()
+		for range maxCalls {
+			go post("tools/call", reader)
+		}
+		synctest.Wait()
+		if got := post("tools/list", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)); got != http.StatusTooManyRequests {
+			t.Fatalf("ordinary request during overload: HTTP %d", got)
+		}
+		body := `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}`
+		if got := post("notifications/cancelled", bytes.NewBufferString(body)); got != http.StatusAccepted || f.calls.Load() != 0 {
+			t.Fatalf("cancellation during overload: HTTP %d, provider calls %d", got, f.calls.Load())
+		}
+	})
+}
+
 func TestRejectBatchBeforeDispatch(t *testing.T) {
 	const call = `"method":"tools/call","params":{"name":"keyword_metrics","arguments":` + metric + `}`
 	const batch = " \n" + `[{"jsonrpc":"2.0","id":1,` + call + `},{"jsonrpc":"2.0","id":2,` + call + `}]`
@@ -297,22 +330,30 @@ func TestMalformedJSON(t *testing.T) {
 	}
 }
 
-func TestLegacyUnknownMethod(t *testing.T) {
+func TestProtocolRejections(t *testing.T) {
 	h, f := setup()
+	const accept = "application/json, text/event-stream"
 	for _, tc := range []struct {
-		id, accept string
-		status     int
+		version, method, id, accept string
+		status, code                int
 	}{
-		{`"lookup-123"`, "application/json, text/event-stream", 200},
-		{`9007199254740993`, "application/json, text/event-stream", 200},
-		{`"bad-accept"`, "text/plain", 400},
+		{"2025-11-25", "example/unknown", `"lookup-123"`, accept, 200, -32601},
+		{"2025-11-25", "example/unknown", `9007199254740993`, accept, 200, -32601},
+		{"2025-11-25", "example/unknown", `"bad-accept"`, "text/plain", 400, 0},
+		{"2025-11-25", "tools/call", `"no-params"`, accept, 200, -32602},
+		{"2026-07-28", "tools/call", `9007199254740993`, accept, 200, -32602},
+		{"2026-07-28", "tools/call", `"bad-accept"`, "text/plain", 400, 0},
 	} {
-		body := `{"jsonrpc":"2.0","id":` + tc.id + `,"method":"example/unknown","params":{}}`
+		body := `{"jsonrpc":"2.0","id":` + tc.id + `,"method":"` + tc.method + `"}`
 		r := httptest.NewRequest("POST", "/mcp", bytes.NewBufferString(body))
 		r.Header.Set("Authorization", "Bearer test")
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", tc.accept)
-		r.Header.Set("MCP-Protocol-Version", "2025-11-25")
+		r.Header.Set("MCP-Protocol-Version", tc.version)
+		if tc.version == "2026-07-28" {
+			r.Header.Set("Mcp-Method", tc.method)
+			r.Header.Set("Mcp-Name", "keyword_metrics")
+		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != tc.status || f.calls.Load() != 0 {
@@ -324,8 +365,8 @@ func TestLegacyUnknownMethod(t *testing.T) {
 				ID      json.RawMessage
 				Error   struct{ Code int }
 			}
-			if json.Unmarshal(w.Body.Bytes(), &msg) != nil || msg.JSONRPC != "2.0" || string(msg.ID) != tc.id || msg.Error.Code != -32601 {
-				t.Errorf("id %s: invalid method error %s", tc.id, w.Body)
+			if json.Unmarshal(w.Body.Bytes(), &msg) != nil || msg.JSONRPC != "2.0" || string(msg.ID) != tc.id || msg.Error.Code != tc.code {
+				t.Errorf("id %s: want JSON-RPC %d, got %s", tc.id, tc.code, w.Body)
 			}
 		}
 	}

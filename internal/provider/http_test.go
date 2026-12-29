@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -23,6 +24,13 @@ type roundTrip func(*http.Request) (*http.Response, error)
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func reply(status int) *http.Response {
 	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("ok"))}
+}
+
+func checkClose(t *testing.T, c io.Closer) {
+	t.Helper()
+	if err := c.Close(); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestDestinations(t *testing.T) {
@@ -144,20 +152,22 @@ func checkWordstatPacing(t *testing.T, firstDial, secondDial, firstWrite time.Du
 				time.Sleep(delay)
 				conn, peer := net.Pipe()
 				go func() {
-					defer peer.Close()
+					defer checkClose(t, peer)
 					req, err := http.ReadRequest(bufio.NewReader(peer))
 					if err != nil {
 						t.Error(err)
 						return
 					}
-					defer req.Body.Close()
+					defer checkClose(t, req.Body)
 					writes <- time.Now()
 					if _, err := io.Copy(io.Discard, req.Body); err != nil {
 						t.Error(err)
 						return
 					}
 					<-respond
-					io.WriteString(peer, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+					if _, err := io.WriteString(peer, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); err != nil {
+						t.Error(err)
+					}
 				}()
 				if i == 0 && firstWrite > 0 {
 					return &delayedWriteConn{Conn: conn, delay: firstWrite}, nil
@@ -258,7 +268,7 @@ func TestStalledTLSHandshake(t *testing.T) {
 		c := NewClient("demo")
 		c.limits = newLimits()
 		conn, peer := net.Pipe()
-		defer peer.Close()
+		defer checkClose(t, peer)
 		c.wordstat.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
 			return conn, nil
 		}
@@ -333,14 +343,48 @@ func TestDisconnectAfterSendKeepsCharge(t *testing.T) {
 	}
 }
 
+func TestRSSDisconnectDoesNotReplay(t *testing.T) {
+	var reads atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if reads.Add(1) == 2 {
+			// Drop the connection after receiving the second call's GET.
+			panic(http.ErrAbortHandler)
+		}
+		if _, err := io.WriteString(w, "feed"); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer s.Close()
+	c := NewClient("")
+	tr := c.rss.Transport.(*http.Transport)
+	tr.DialTLSContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", s.Listener.Addr().String())
+	}
+	defer tr.CloseIdleConnections()
+	if _, fail := c.RSS(t.Context(), budget.New(nil, 0), "RS"); fail != nil {
+		t.Fatal(fail)
+	}
+	l := budget.New(nil, 0)
+	_, fail := c.RSS(t.Context(), l, "RS")
+	if reads.Load() != 2 || l.Usage().RSS != 1 || fail == nil || fail.Code != model.ProviderUnavailable {
+		t.Fatalf("second call: provider GETs=%d, usage.rss=%d, failure=%v", reads.Load()-1, l.Usage().RSS, fail)
+	}
+}
+
 func TestDecodedLimit(t *testing.T) {
 	var compressed bytes.Buffer
 	z := gzip.NewWriter(&compressed)
-	z.Write(make([]byte, 8<<20+1))
-	z.Close()
+	if _, err := z.Write(make([]byte, 8<<20+1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Encoding", "gzip")
-		w.Write(compressed.Bytes())
+		if _, err := w.Write(compressed.Bytes()); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer s.Close()
 	c := NewClient("")

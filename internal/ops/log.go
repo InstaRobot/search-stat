@@ -125,7 +125,8 @@ func Observe(out io.Writer, next http.Handler) http.Handler {
 		if e.Status != "" {
 			stats.add(e)
 		}
-		enc.Encode(struct {
+		// The HTTP response is complete. Never log a writer error or its payload.
+		_ = enc.Encode(struct {
 			event
 			Process *totals `json:"process"`
 		}{e, &stats})

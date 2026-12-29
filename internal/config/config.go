@@ -82,7 +82,7 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, errors.New(envName)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // Read-only file, decoding errors are checked below.
 	var raw fileConfig
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields()

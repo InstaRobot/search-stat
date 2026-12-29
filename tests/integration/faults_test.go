@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/InstaRobot/search-stat/internal/access"
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/model"
 	"github.com/InstaRobot/search-stat/internal/service"
@@ -150,6 +152,72 @@ func TestConcurrentMCPBudgets(t *testing.T) {
 	}
 	check(checked(t, tool, asObject(t, sdk)), []string{"основа", "чай один"}, 1)
 	check(raw, []string{"основа", "кофе один", "кофе два"}, 0)
+}
+
+func TestExplicitCancellationStopsPaidCalls(t *testing.T) {
+	first := newBarrier(2)
+	counts := map[string]*atomic.Int32{"sdk": {}, "http": {}}
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/v2/wordstat/topRequests" {
+			if counts[access.AgentID(r.Context())].Add(1) == 1 {
+				first.hold(r.Context())
+			}
+		}
+		return normal(r)
+	}, false)
+	defer first.release()
+	done := make(chan error, 2)
+	for agent := range counts {
+		// Keep both POSTs open with the same numeric JSON-RPC ID.
+		req := rawRequest(t, s, "tools/call", object{"name": "keyword_ideas", "arguments": object{
+			"market": "RU", "seeds": []string{"tea", "coffee"},
+		}})
+		req.Header.Set("Mcp-Name", "keyword_ideas")
+		req.Header.Set("Authorization", "Bearer "+agent+"-test")
+		go func() {
+			resp, err := s.Client().Do(req)
+			if err == nil {
+				err = resp.Body.Close()
+			}
+			done <- err
+		}()
+	}
+	first.wait(t)
+	notify := func(agent, params, method string, want int) {
+		t.Helper()
+		body := `{"jsonrpc":"2.0","method":"notifications/cancelled","params":` + params + `}`
+		req, err := http.NewRequestWithContext(t.Context(), "POST", s.URL+"/mcp", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+agent+"-test")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+		req.Header.Set("Mcp-Method", method)
+		resp, err := s.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer checkClose(t, resp.Body)
+		if resp.StatusCode != want {
+			t.Fatalf("cancel %s %s: HTTP %d, want %d", agent, params, resp.StatusCode, want)
+		}
+	}
+	notify("sdk", `{"requestId":1}`, "notifications/initialized", 400)
+	notify("sdk", `{"requestId":"1"}`, "notifications/cancelled", 202)
+	notify("sdk", `{"requestId":1.5}`, "notifications/cancelled", 202)
+	notify("sdk", `{"requestId":1,"reason":42}`, "notifications/cancelled", 202)
+	notify("http", `{"requestId":1,"reason":"done"}`, "notifications/cancelled", 202)
+	first.release()
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a, b := counts["http"].Load(), counts["sdk"].Load(); a != 1 || b != 2 {
+		t.Fatalf("paid calls: cancelled agent=%d, other agent=%d", a, b)
+	}
 }
 
 func TestPartialDeadline(t *testing.T) {

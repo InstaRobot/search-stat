@@ -184,6 +184,26 @@ func vectorTransport(code string) transport {
 	}
 }
 
+func TestUnrelatedTrendKeepsHistoryBudget(t *testing.T) {
+	wordstat := vectorTransport("")
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/trending/rss" {
+			return response(feed(`<item><title>погода в москве</title></item>`)), nil
+		}
+		return wordstat(r)
+	}, false)
+	out := rawCall(t, s, "topic_candidates", object{
+		"market": "RU", "seeds": []string{"интернет в турции"}, "include_google_trends": true,
+		"max_depth": 1, "history_limit": 2, "result_limit": 2, "budget_kopecks": 6,
+	})
+	usage, coverage := out["usage"].(object), out["coverage"].(object)
+	if out["status"] != "ok" || issueCode(out) != "literal_only" ||
+		usage["rss"] != float64(1) || coverage["rss_selected"] != float64(0) ||
+		usage["top"] != float64(1) || usage["dynamics"] != float64(2) {
+		t.Fatalf("unexpected trend selection or spending: %v, %v, %v", coverage, usage, out["issues"])
+	}
+}
+
 func TestSameMetric(t *testing.T) {
 	s := testServer(t, normal, false)
 	c := connect(t, s)

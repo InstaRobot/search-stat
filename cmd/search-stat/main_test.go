@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,7 +38,10 @@ func setup(ctx context.Context, f *fake, buf *bytes.Buffer) *http.Server {
 	return newServer(ctx, cfg, f, buf)
 }
 func request(h http.Handler, body string) int {
-	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(body))
+	return requestBody(h, strings.NewReader(body))
+}
+func requestBody(h http.Handler, body io.Reader) int {
+	r := httptest.NewRequest("POST", "/mcp", body)
 	r.Header.Set("Authorization", "Bearer private-key")
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Accept", "application/json, text/event-stream")
@@ -82,15 +86,27 @@ func TestShutdownAndCapacity(t *testing.T) {
 	f := &fake{started: make(chan struct{}, 32)}
 	var buf bytes.Buffer
 	s := setup(ctx, f, &buf)
-	done := make(chan int, 16)
-	for range 16 {
-		go func() { done <- request(s.Handler, ideas) }()
+	done := make(chan string, 16)
+	const target = "9007199254740993"
+	const slowTarget = "2"
+	for i := range 16 {
+		id := "1"
+		switch i {
+		case 0:
+			id = target
+		case 1:
+			id = slowTarget
+		}
+		go func() {
+			request(s.Handler, strings.Replace(ideas, `"id":1`, `"id":`+id, 1))
+			done <- id
+		}()
 	}
 	for range 16 {
 		select {
 		case <-f.started:
-		case code := <-done:
-			t.Fatal("early return", code)
+		case id := <-done:
+			t.Fatal("early return", id)
 		case <-time.After(3 * time.Second):
 			t.Fatal("no dispatch")
 		}
@@ -98,8 +114,52 @@ func TestShutdownAndCapacity(t *testing.T) {
 	if request(s.Handler, ideas) != 429 {
 		t.Fatal("overload")
 	}
+	notification := func(id string) string {
+		return `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":` + id + `}}`
+	}
+	waitFor := func(want string) {
+		t.Helper()
+		select {
+		case id := <-done:
+			if id != want {
+				t.Fatalf("cancelled %s, want %s", id, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("cancellation of %s did not release a slot", want)
+		}
+	}
+	// The duplicate ID is ambiguous and must not interrupt another call.
+	if status := request(s.Handler, notification("1")); status != 202 {
+		t.Fatalf("ambiguous cancellation: HTTP %d", status)
+	}
+	// Hold one cancellation open before EOF. The other must take effect
+	// while all 16 calls are running and the first body is still being read.
+	reader, writer := io.Pipe()
+	defer func() { _ = writer.Close() }()
+	slow := make(chan int, 1)
+	go func() {
+		defer func() { _ = reader.Close() }()
+		slow <- requestBody(s.Handler, reader)
+	}()
+	if _, err := io.WriteString(writer, notification(slowTarget)); err != nil {
+		t.Fatal(err)
+	}
+	if status := request(s.Handler, notification(target)); status != 202 {
+		t.Fatalf("overlapping cancellation: HTTP %d", status)
+	}
+	waitFor(target)
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-slow; status != 202 {
+		t.Fatalf("slow cancellation: HTTP %d", status)
+	}
+	waitFor(slowTarget)
+	if request(s.Handler, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`) != 200 {
+		t.Fatal("slot still busy")
+	}
 	cancel()
-	for range 16 {
+	for range 14 {
 		select {
 		case <-done:
 		case <-time.After(3 * time.Second):

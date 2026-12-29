@@ -24,7 +24,7 @@ release=blocked
 ## Итоги локальной проверки 29 декабря 2026 года
 
 Go 1.27.5, darwin/arm64. После исправлений по итогам ревью прошли `make check` с проверкой гонок и `git diff --check`.
-По результату `sh scripts/coverage.sh` покрыто 96,2% операторов внутренних пакетов.
+По результату `sh scripts/coverage.sh` покрыто 96,0% операторов внутренних пакетов.
 Порог 80% проверяется по числу покрытых операторов до округления процента.
 
 Оба клиента прошли 19 примеров для шести инструментов через локальный TLS.
@@ -48,6 +48,13 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 В обоих профилях MCP неизвестный метод вернул ошибку JSON-RPC `-32601`. Следующий вызов
 `tools/list` в той же сессии вернул шесть инструментов. В профиле 2025-11-25 отдельно
 проверено сохранение строкового и числового идентификаторов, включая число 9007199254740993.
+В обоих профилях вызов `tools/call` без `params` вернул `-32602` с исходным ID.
+В профиле 2025-11-25 после такой же ошибки в `logging/setLevel` клиент получил все шесть инструментов.
+При 16 занятых слотах сервер принял `notifications/cancelled` и освободил слот отменённого вызова.
+В проверке с двумя агентами и одинаковыми ID первый остановился после одного платного запроса,
+второй выполнил оба. Проверка прошла с открытыми исходными HTTP-запросами.
+При обрыве после получения RSS-запроса тестовый сервер зафиксировал один GET за вызов,
+счётчик `usage.rss` равен 1.
 Интервал между отправками Wordstat проверен в двух сценариях. В первом подключения
 заняли 150 и 60 мс. Во втором подключения были мгновенными, а первая запись задержалась
 на 90 мс. До исправлений в обоих сценариях интервал составлял 10 мс.
@@ -65,7 +72,7 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 
 | Сценарий | p95 | Предел |
 |---|---:|---:|
-| keyword_metrics, одна фраза | 202,267 мс | 1 с |
+| keyword_metrics, одна фраза | 202,335 мс | 1 с |
 | topic_candidates, 25 платных вызовов на заглушках | 2,624 с | 5 с |
 
 `sh scripts/container-smoke.sh` проверил состав слоёв, UID 65532, доступ и состояние
@@ -85,7 +92,7 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 | FR-002 | Load | Invalid, ProviderKeyMustDifferFromAgentKeys |
 | FR-003 | CandidateEvidence | RequestKeys |
 | FR-004 | ExactBudget, DialFailurePreservesNextPhraseBudget | UnlimitedMoney |
-| FR-005 | SharedLimits, WordstatPacesWritesAfterConnectionSetup, WordstatPacesDelayedWrite | SingleAttempt, NetworkFailures, FailureBeforeConnection, StalledTLSHandshake, DisconnectAfterSendKeepsCharge |
+| FR-005 | SharedLimits, WordstatPacesWritesAfterConnectionSetup, WordstatPacesDelayedWrite | SingleAttempt, NetworkFailures, FailureBeforeConnection, StalledTLSHandshake, DisconnectAfterSendKeepsCharge, RSSDisconnectDoesNotReplay |
 | FR-006 | MarketScope, ReleaseMarket | NoGlobalFallback |
 | FR-007 | Expression | ExpressionRestrictions, KeywordHistory |
 | FR-008 | TopEvidence | InvalidTop |
@@ -101,8 +108,8 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 | FR-018 | TopicHistory | TopicsOptionalFeed, BlankTrendFilterBeforeLookup, DuplicateSeedFailureIndex, HistoryCountsDispatchesAndPreservesValidWindow |
 | FR-019 | FreeCapabilities | FreeCapabilities |
 | FR-020 | AccessAfterRestart/revoked, AccessAfterRestart/retained | AccessAfterRestart/foreign |
-| FR-021 | AC024_1_Clients, IntegerLimits, StaticToolList, UnknownMethodKeepsSession | AC024_2_InvalidField, MalformedJSON, LegacyUnknownMethod, RejectedHTTPRequests, RejectBatchBeforeDispatch, RegionValidationSource, HistoryResponseLimit, TruncatedRankings |
-| FR-022 | Health | ShutdownAndCapacity, LogAllowlist, PartialDeadline |
+| FR-021 | AC024_1_Clients, IntegerLimits, StaticToolList, UnknownMethodKeepsSession | AC024_2_InvalidField, MalformedJSON, ProtocolRejections, MissingParamsKeepsSession, RejectedHTTPRequests, RejectBatchBeforeDispatch, RegionValidationSource, HistoryResponseLimit, TruncatedRankings |
+| FR-022 | Health | ShutdownAndCapacity, ExplicitCancellationStopsPaidCalls, LogAllowlist, PartialDeadline |
 | FR-023 | ConcurrentAgents, ConcurrentMCPBudgets | PartialDeadline |
 | FR-024 | AC024_1_Clients, Performance, coverage.sh | AC024_2_Coverage, AC024_2_ResponseShape |
 | FR-025 | container-smoke.sh (author и editor) | container-smoke.sh (missing) |
