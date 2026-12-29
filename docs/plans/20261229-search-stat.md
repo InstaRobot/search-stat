@@ -251,14 +251,14 @@ FR-012 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-sear
 
 FR-013 · E2 · 5 ч · [02-tech-spec.md §4.2](../discovery/2026-12-29-search-stat/02-tech-spec.md). Тестировать точное вхождение целых токенов и классы словоформ из §2.4 модели. Exclude имеет приоритет.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/trends` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Реализовать границы токенов и фраз, локальный словарь словоформ, приоритет исключений, объяснение и явный режим без морфологии. (source: T-113)
-- [ ] Verify: AC-013-1: Given агент включил «мобильная связь» и исключил «вакансия». When получены «мобильной связи» и «вакансии в мобильной связи». Then проходит лишь первая тема, указан совпавший термин. (test: internal/trends/filter_test.go)
-- [ ] Verify: AC-013-2: Given у нового вызова другой словарь. When выполнен сценарий «Подбор по словарю». Then предыдущие термины не применяются. (test: internal/trends/filter_test.go)
-- [ ] Повторить `go test -count=1 ./internal/trends` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/trends` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Реализовать границы токенов и фраз, локальный словарь словоформ, приоритет исключений, объяснение и явный режим без морфологии. (source: T-113)
+- [x] Verify: AC-013-1: Given агент включил «мобильная связь» и исключил «вакансия». When получены «мобильной связи» и «вакансии в мобильной связи». Then проходит лишь первая тема, указан совпавший термин. (test: internal/trends/filter_test.go)
+- [x] Verify: AC-013-2: Given у нового вызова другой словарь. When выполнен сценарий «Подбор по словарю». Then предыдущие термины не применяются. (test: internal/trends/filter_test.go)
+- [x] Повторить `go test -count=1 ./internal/trends` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 14: Изменение спроса
 
