@@ -47,14 +47,14 @@
 
 FR-001 · E1 · 3 ч · [12-dev-runbook.md §1](../discovery/2026-12-29-search-stat/12-dev-runbook.md). Взять go.mod.example и Makefile из 00-bootstrap. Проверку испорченного форматирования проводить на временной копии без рекурсивного вызова make check. До реальной зависимости go.sum не создавать.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/buildinfo` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Начать с теста версии сервера. Перенести шаблоны модуля и Makefile, реализовать Version, закрепить минимальную версию Go. Зависимость SDK и go.sum окончательно закрепить при первом импорте. (source: T-101)
-- [ ] Verify: AC-001-1: Given чистый checkout с Go 1.27.5. When запускается make check. Then проверены формат, vet, тесты, версия сервера 0.1.0. (test: internal/buildinfo/version_test.go)
-- [ ] Verify: AC-001-2: Given формат файла нарушен. When выполнен сценарий «Модуль и локальные проверки». Then цель check завершается ненулевым кодом. (test: internal/buildinfo/version_test.go)
-- [ ] Повторить `go test -count=1 ./internal/buildinfo` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/buildinfo` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Начать с теста версии сервера. Перенести шаблоны модуля и Makefile, реализовать Version, закрепить минимальную версию Go. Зависимость SDK и go.sum окончательно закрепить при первом импорте. (source: T-101)
+- [x] Verify: AC-001-1: Given чистый checkout с Go 1.27.5. When запускается make check. Then проверены формат, vet, тесты, версия сервера 0.1.0. (test: internal/buildinfo/version_test.go)
+- [x] Verify: AC-001-2: Given формат файла нарушен. When выполнен сценарий «Модуль и локальные проверки». Then цель check завершается ненулевым кодом. (test: internal/buildinfo/version_test.go)
+- [x] Повторить `go test -count=1 ./internal/buildinfo` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 2: Настройки без секретов в образе
 
