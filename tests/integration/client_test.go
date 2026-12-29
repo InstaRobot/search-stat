@@ -217,3 +217,65 @@ func TestAC024_2_Coverage(t *testing.T) {
 		}
 	}
 }
+
+func TestREADME(t *testing.T) {
+	doc, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := bytes.Cut(doc, []byte("## Примеры вызовов\n"))
+	if !ok {
+		t.Fatal("missing README examples")
+	}
+	_, rest, ok = bytes.Cut(rest, []byte("```json\n"))
+	body, _, closed := bytes.Cut(rest, []byte("\n```"))
+	var calls []struct {
+		Name      string
+		Arguments object
+	}
+	if !ok || !closed || json.Unmarshal(body, &calls) != nil || len(calls) != 3 {
+		t.Fatal("expected three tools/call examples")
+	}
+	for _, tc := range []struct {
+		name         string
+		index        int
+		status, code string
+	}{
+		{"exact", 0, "ok", ""},
+		{"missing", 0, "partial", "no_exact_match"},
+		{"topics", 1, "ok", ""},
+		{"zero", 2, "error", "budget_exhausted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fn := vectorTransport(object{"issues": []any{object{"code": tc.code}}})
+			if tc.name == "zero" {
+				fn = func(*http.Request) (*http.Response, error) { t.Error("unexpected request"); return response("{}"), nil }
+			}
+			call := calls[tc.index]
+			got := rawCall(t, testServer(t, fn, false), call.Name, call.Arguments)
+			if got["status"] != tc.status || issueCode(got) != tc.code {
+				t.Fatal(got)
+			}
+			usage := got["usage"].(object)
+			switch tc.index {
+			case 0:
+				row := got["rows"].([]any)[0].(object)
+				var count any
+				if tc.name == "exact" {
+					count = float64(810)
+				}
+				if row["expression"] != `"[!мобильный !интернет]"` || row["count_30d"] != count || usage["estimated_kopecks"] != float64(2) {
+					t.Fatal(got)
+				}
+			case 1:
+				if len(got["candidates"].([]any)) == 0 || usage["estimated_kopecks"].(float64) > 6 || usage["paid_calls"].(float64) > 3 {
+					t.Fatal(got)
+				}
+			case 2:
+				if usage["estimated_kopecks"] != float64(0) {
+					t.Fatal(got)
+				}
+			}
+		})
+	}
+}

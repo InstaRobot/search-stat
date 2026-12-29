@@ -503,12 +503,12 @@ FR-026 · E5 · 3 ч · [12-dev-runbook.md §14](../discovery/2026-12-29-search-
 
 **Depends on:** Task 27
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Проверить примеры README на локальном клиенте. Включить быструю проверку exact, отсутствие совпадения, подбор тем и предел затрат.
-- [ ] Описать запуск Docker, отдельные секреты, профили MCP, лимиты, порядок отзыва, диагностику и локальные проверки. Указать, что Google даёт всплески по стране.
-- [ ] Сверить инструкции с итоговыми путями и фактическими командами. Явно отметить все неподтверждённые реальные проверки и условия публикации.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Проверить примеры README на локальном клиенте. Включить быструю проверку exact, отсутствие совпадения, подбор тем и предел затрат.
+- [x] Описать запуск Docker, отдельные секреты, профили MCP, лимиты, порядок отзыва, диагностику и локальные проверки. Указать, что Google даёт всплески по стране.
+- [x] Сверить инструкции с итоговыми путями и фактическими командами. Явно отметить все неподтверждённые реальные проверки и условия публикации.
+- [x] run validation commands - must pass before next task
 
 ## Technical Details
 
