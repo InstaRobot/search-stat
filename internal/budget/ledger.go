@@ -1,0 +1,183 @@
+// Package budget tracks provider usage for a single tool call.
+package budget
+
+import (
+	"sync"
+
+	"github.com/InstaRobot/search-stat/internal/model"
+)
+
+type Method uint8
+
+const (
+	Top Method = iota + 1
+	Dynamics
+	Distribution
+	Tree
+	RSS
+)
+
+type Outcome uint8
+
+const (
+	Uncertain Outcome = iota
+	Charged
+	Free
+)
+
+type Usage struct {
+	Top              int    `json:"top"`
+	Dynamics         int    `json:"dynamics"`
+	Distribution     int    `json:"distribution"`
+	Tree             int    `json:"tree"`
+	RSS              int    `json:"rss"`
+	PaidCalls        int    `json:"paid_calls"`
+	EstimatedKopecks int64  `json:"estimated_kopecks"`
+	Currency         string `json:"currency"`
+	Uncertain        bool   `json:"uncertain"`
+	RemainingKopecks *int64 `json:"remaining_kopecks"`
+}
+
+func (u Usage) CostWarning() model.Code {
+	if u.Uncertain {
+		return model.CostUncertain
+	}
+	return ""
+}
+
+func (u *Usage) refund(price int64) {
+	if u.RemainingKopecks != nil {
+		*u.RemainingKopecks += price
+	}
+}
+
+type Ledger struct {
+	mu    sync.Mutex
+	usage Usage
+	slots int
+}
+
+// New accepts nil for an unlimited monetary budget. The paid call limit is independent.
+func New(kopecks *int64, maxPaidCalls int) *Ledger {
+	l := &Ledger{slots: maxPaidCalls}
+	l.usage.Currency = "RUB"
+	if kopecks != nil {
+		l.usage.RemainingKopecks = new(*kopecks)
+	}
+	return l
+}
+
+func (l *Ledger) Usage() Usage {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	u := l.usage
+	if u.RemainingKopecks != nil {
+		u.RemainingKopecks = new(*u.RemainingKopecks)
+	}
+	return u
+}
+
+type state uint8
+
+const (
+	reserved state = iota
+	sent
+	closed
+)
+
+type Reservation struct {
+	ledger *Ledger
+	count  *int
+	price  int64
+	status *state
+}
+
+// Reserve holds both money and a paid call slot. Callers deduplicate before reserving.
+func (l *Ledger) Reserve(m Method) (*Reservation, model.Code) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	u := &l.usage
+	r := &Reservation{ledger: l, status: new(state)}
+	switch m {
+	case Top:
+		r.count, r.price = &u.Top, 2
+	case Dynamics:
+		r.count, r.price = &u.Dynamics, 2
+	case Distribution:
+		r.count, r.price = &u.Distribution, 5
+	case Tree:
+		r.count = &u.Tree
+	case RSS:
+		r.count = &u.RSS
+	default:
+		return nil, model.InvalidArgument
+	}
+	if r.price > 0 {
+		if l.slots <= 0 {
+			return nil, model.CallLimit
+		}
+		if u.RemainingKopecks != nil {
+			if *u.RemainingKopecks < r.price {
+				return nil, model.BudgetExhausted
+			}
+			*u.RemainingKopecks -= r.price
+		}
+		l.slots--
+	}
+	return r, ""
+}
+
+// Release cancels an unsent call and returns its slot and money.
+func (r *Reservation) Release() bool {
+	l := r.ledger
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if *r.status != reserved {
+		return false
+	}
+	*r.status = closed
+	if r.price > 0 {
+		l.slots++
+		l.usage.refund(r.price)
+	}
+	return true
+}
+
+// Send commits the slot immediately before dispatch. Until settlement, count the full price.
+func (r *Reservation) Send() bool {
+	l := r.ledger
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if *r.status != reserved {
+		return false
+	}
+	*r.status = sent
+	*r.count++
+	if r.price > 0 {
+		l.usage.PaidCalls++
+		l.usage.EstimatedKopecks += r.price
+	}
+	return true
+}
+
+// Settle finalizes a sent call once. Only confirmed non-billable responses refund money.
+func (r *Reservation) Settle(outcome Outcome) bool {
+	l := r.ledger
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if *r.status != sent || outcome > Free {
+		return false
+	}
+	*r.status = closed
+	u := &l.usage
+	switch outcome {
+	case Free:
+		u.EstimatedKopecks -= r.price
+		u.refund(r.price)
+	case Uncertain:
+		if r.price > 0 {
+			u.Uncertain = true
+		}
+	}
+	return true
+}

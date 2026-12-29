@@ -98,14 +98,14 @@ FR-003 · E1 · 3 ч · [05-data-model.md §2](../discovery/2026-12-29-search-st
 
 FR-004 · E1 · 4 ч · [02-tech-spec.md §3.2](../discovery/2026-12-29-search-stat/02-tech-spec.md). Проверить нулевой бюджет, лимит методов, отмену до отправки, неизвестное списание и исчерпание ровно на последнем вызове.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/budget` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Реализовать резервирование до вызова и сверку после ответа в целых копейках. Отделить бюджет от технических ограничений и результата. (source: T-104)
-- [ ] Verify: AC-004-1: Given агент задал 6 копеек, потрачено 4 и зарезервировано 2. When нужен ещё один GetTop. Then новый вызов не стартует, причина budget_exhausted. (test: internal/budget/ledger_test.go)
-- [ ] Verify: AC-004-2: Given бюджет отсутствует. When выполнен сценарий «Ограничение расходов агентом». Then произвольный денежный предел не добавляется. (test: internal/budget/ledger_test.go)
-- [ ] Повторить `go test -count=1 ./internal/budget` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/budget` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Реализовать резервирование до вызова и сверку после ответа в целых копейках. Отделить бюджет от технических ограничений и результата. (source: T-104)
+- [x] Verify: AC-004-1: Given агент задал 6 копеек, потрачено 4 и зарезервировано 2. When нужен ещё один GetTop. Then новый вызов не стартует, причина budget_exhausted. (test: internal/budget/ledger_test.go)
+- [x] Verify: AC-004-2: Given бюджет отсутствует. When выполнен сценарий «Ограничение расходов агентом». Then произвольный денежный предел не добавляется. (test: internal/budget/ledger_test.go)
+- [x] Повторить `go test -count=1 ./internal/budget` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 5: Транспорт исходящих запросов
 
