@@ -438,14 +438,16 @@ FR-023 · E4 · 4 ч · [22-test-strategy.md §15](../discovery/2026-12-29-searc
 
 FR-024 · E5 · 5 ч · [22-test-strategy.md §10](../discovery/2026-12-29-search-stat/22-test-strategy.md). Запустить sh scripts/coverage.sh и SEARCH_STAT_PERF=1 go test -count=1 -run TestPerformance ./tests/integration/... . Сохранить измерение без race для проверки p95.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./tests/integration` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Связать SDK-клиент и независимый HTTP-сценарий через локальный TLS. Пройти все инструменты и измерить p95 на стабах. Добавить контроль покрытия. (source: T-124)
-- [ ] Verify: AC-024-1: Given прогон сценариев завершён. When сверены контракты и метрики. Then обе ревизии проходят, покрытие логики не ниже 80%. (test: tests/integration/client_test.go)
-- [ ] Verify: AC-024-2: Given нарушен порог покрытия или форма ответа. When выполнен сценарий «Сквозная проверка». Then проверка завершается ошибкой. (test: tests/integration/client_test.go)
-- [ ] Повторить `go test -count=1 ./tests/integration` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./tests/integration` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Связать SDK-клиент и независимый HTTP-сценарий через локальный TLS. Пройти все инструменты и измерить p95 на стабах. Добавить контроль покрытия. (source: T-124)
+- [x] Verify: AC-024-1: Given прогон сценариев завершён. When сверены контракты и метрики. Then обе ревизии проходят, покрытие логики не ниже 80%. (test: tests/integration/client_test.go)
+- [x] Verify: AC-024-2: Given нарушен порог покрытия или форма ответа. When выполнен сценарий «Сквозная проверка». Then проверка завершается ошибкой. (test: tests/integration/client_test.go)
+- [x] Повторить `go test -count=1 ./tests/integration` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
+
+Локально на TLS, Go 1.27.5, без -race, задержка заглушек 20 мс, 3 прогрева и 20 замеров на сценарий. p95 (19-й замер после сортировки) для keyword_metrics — 202,358 мс, для topic_candidates с 25 платными вызовами на заглушках — 2,625 с. Покрытие внутренних пакетов — 95,6%.
 
 ### Task 25: Переносимый образ
 

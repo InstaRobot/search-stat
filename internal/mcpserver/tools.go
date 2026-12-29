@@ -128,8 +128,14 @@ type listResult[T any] struct {
 }
 
 func (a adapter) regions(ctx context.Context, l *budget.Ledger, in regionsInput) listResult[wordstat.RegionRow] {
-	call := wordstat.NewCall(ctx, a.Client, l, a.Config, in.Market)
-	rows, f := call.GetRegionsDistribution(in.Phrase, in.Match, in.Device, in.Level, in.Limit)
+	var rows []wordstat.RegionRow
+	var f *provider.Failure
+	if !a.Config.Enabled {
+		f = &provider.Failure{Code: model.NotConfigured}
+	} else {
+		call := wordstat.NewCall(ctx, a.Client, l, a.Config, in.Market)
+		rows, f = call.GetRegionsDistribution(in.Phrase, in.Match, in.Device, in.Level, in.Limit)
+	}
 	out := list(a.Now, l, in.Market, model.Wordstat, rows, f)
 	out.Device, out.Phrase, out.Level = in.Device, in.Phrase, in.Level
 	return out
