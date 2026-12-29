@@ -25,6 +25,9 @@ func (c metricsClient) Wordstat(_ context.Context, l *budget.Ledger, m budget.Me
 	if m == budget.Tree {
 		return []byte(`{"regions":[{"id":"123","label":"Россия"}]}`), nil
 	}
+	if m == budget.Dynamics {
+		return []byte(`{"results":[{"date":"2026-11-01T00:00:00Z","count":"0"}]}`), nil
+	}
 	var q struct{ NumPhrases string }
 	if m != budget.Top || json.Unmarshal(p, &q) != nil || q.NumPhrases != "50" {
 		c.t.Fatalf("unexpected request %v %s", m, p)
@@ -107,5 +110,29 @@ func TestRollingValidation(t *testing.T) {
 		if got.Status != model.Error || len(got.Issues) != 1 || got.Usage.Tree+got.Usage.PaidCalls != 0 {
 			t.Fatal(got)
 		}
+	}
+}
+
+func TestKeywordHistory(t *testing.T) {
+	s := metricsFixture(t)
+	in := MetricsInput{Market: "RU", Phrases: []string{"чай"}, Window: "history", Period: "month", From: "2026-11-01", To: "2026-11-30"}
+	run := func() MetricsResult { return s.KeywordMetrics(t.Context(), budget.New(nil, 1), in) }
+	got := run()
+	if got.Status != model.OK || got.Usage.Dynamics != 1 || got.Usage.Top != 0 || got.Usage.EstimatedKopecks != 2 || *got.Period != "month" || got.Range.From != in.From || got.Range.To != in.To || got.Rows[0].Window != "history" || got.Rows[0].Count30D != nil || *got.Rows[0].Points[0].Count != 0 {
+		t.Fatal(got)
+	}
+	in.From = "2026-10-01"
+	got = run()
+	if got.Status != model.Partial || *got.Rows[0].Reason != model.MissingPeriod || *got.Issues[0].Index != 0 {
+		t.Fatal(got)
+	}
+	in.Match = "exact"
+	if got = run(); got.Usage.Tree != 0 || got.Issues[0].Code != model.UnsupportedMatch {
+		t.Fatal(got)
+	}
+	in.Match = "broad"
+	in.Window = "rolling_30d"
+	if got = run(); got.Usage.Tree != 0 || got.Issues[0].Code != model.InvalidArgument {
+		t.Fatal(got)
 	}
 }

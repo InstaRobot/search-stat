@@ -200,14 +200,14 @@ FR-009 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-sear
 
 FR-010 · E2 · 5 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Проверить границы UTC, полные недели и месяцы. Привязать отсутствующие даты к null, сохранить нули.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Добавить GetDynamics, календарные границы, сортировку, обнаружение дубликатов и пропусков. Проводить ветку history через keyword_metrics. (source: T-110)
-- [ ] Verify: AC-010-1: Given share приходит числом или строкой 0.002. When запрошен полный месяц. Then в обоих вариантах возвращена доля 0.002, нулевой count сохранён. (test: internal/wordstat/dynamics_test.go)
-- [ ] Verify: AC-010-2: Given нет октября или два разных значения на одну дату. When выполнен сценарий «История Wordstat». Then нет выдуманной точки, указана неполнота или конфликт. (test: internal/wordstat/dynamics_test.go)
-- [ ] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Добавить GetDynamics, календарные границы, сортировку, обнаружение дубликатов и пропусков. Проводить ветку history через keyword_metrics. (source: T-110)
+- [x] Verify: AC-010-1: Given share приходит числом или строкой 0.002. When запрошен полный месяц. Then в обоих вариантах возвращена доля 0.002, нулевой count сохранён. (test: internal/wordstat/dynamics_test.go)
+- [x] Verify: AC-010-2: Given нет октября или два разных значения на одну дату. When выполнен сценарий «История Wordstat». Then нет выдуманной точки, указана неполнота или конфликт. (test: internal/wordstat/dynamics_test.go)
+- [x] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 11: Регионы и города
 

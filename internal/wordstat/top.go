@@ -44,9 +44,7 @@ func (c *Call) GetTop(phrase, match, device string, limit int) (*Top, *provider.
 	if limit < 1 || limit > 2000 {
 		return nil, &provider.Failure{Code: model.InvalidArgument}
 	}
-	switch device {
-	case "all", "phone", "desktop", "tablet":
-	default:
+	if !validDevice(device) {
 		return nil, &provider.Failure{Code: model.InvalidArgument}
 	}
 	// The verified market is fixed for the lifetime of c.
@@ -103,4 +101,8 @@ func parseTop(data []byte, parent, expr string) (*Top, *provider.Failure) {
 		return nil, invalid
 	}
 	return &Top{Parent: parent, Expression: expr, TotalCount: total, Results: results, Associations: associations}, nil
+}
+
+func validDevice(device string) bool {
+	return device == "all" || device == "phone" || device == "desktop" || device == "tablet"
 }
