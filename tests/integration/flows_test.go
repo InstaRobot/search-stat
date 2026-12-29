@@ -40,6 +40,13 @@ func TestAC024_1_Clients(t *testing.T) {
 			if !reflect.DeepEqual(a, b) {
 				t.Fatalf("clients disagree: %v / %v", a, b)
 			}
+			if c.Arguments["match"] == "exact" && c.Arguments["window"] == "rolling_30d" {
+				for _, field := range []string{"rows", "usage"} {
+					if !reflect.DeepEqual(a[field], c.Result[field]) {
+						t.Errorf("%s = %v, want %v", field, a[field], c.Result[field])
+					}
+				}
+			}
 			if a["status"] != c.Result["status"] || issueCode(a) != issueCode(c.Result) || a["market"] != c.Arguments["market"] {
 				t.Fatalf("want %v %s, got %v %v", c.Result["status"], issueCode(c.Result), a["status"], a["issues"])
 			}
@@ -80,10 +87,19 @@ func vectorTransport(result object) transport {
 				return nil, err
 			}
 			phrase := strings.NewReplacer("!", "", "[", "", "]", "", "\"", "").Replace(q.Phrase)
+			count := 7
+			switch q.Phrase {
+			case `"[!мобильный !интернет]"`:
+				count = 810
+			case `"[!мобильная !связь]"`:
+				count = 540
+			case `"[!туристическая !сим !карта]"`:
+				count = 95
+			}
 			if code == "no_exact_match" {
 				phrase += " другой"
 			}
-			return response(fmt.Sprintf(`{"totalCount":"7","results":[{"phrase":%q,"count":"7"}],"associations":[]}`, phrase)), nil
+			return response(fmt.Sprintf(`{"totalCount":"1000","results":[{"phrase":%q,"count":"%d"}],"associations":[]}`, phrase, count)), nil
 		case "/v2/wordstat/dynamics":
 			var q struct{ FromDate, ToDate time.Time }
 			if err := json.NewDecoder(r.Body).Decode(&q); err != nil {

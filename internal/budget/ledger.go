@@ -17,6 +17,9 @@ const (
 	RSS
 )
 
+// MetricKopecks is the price of one Top or Dynamics request.
+const MetricKopecks = 2
+
 type Outcome uint8
 
 const (
@@ -100,9 +103,9 @@ func (l *Ledger) Reserve(m Method) (*Reservation, model.Code) {
 	r := &Reservation{ledger: l, status: new(state)}
 	switch m {
 	case Top:
-		r.count, r.price = &u.Top, 2
+		r.count, r.price = &u.Top, MetricKopecks
 	case Dynamics:
-		r.count, r.price = &u.Dynamics, 2
+		r.count, r.price = &u.Dynamics, MetricKopecks
 	case Distribution:
 		r.count, r.price = &u.Distribution, 5
 	case Tree:

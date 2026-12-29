@@ -87,6 +87,9 @@ func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledge
 		out.Issues = append(out.Issues, *issue)
 	} else if !s.Config.Enabled {
 		out.Issues = append(out.Issues, model.Issue{Source: model.Wordstat, Code: model.NotConfigured, Message: "Wordstat is disabled"})
+	} else if left := ledger.Usage().RemainingKopecks; left != nil && *left < budget.MetricKopecks {
+		// No phrase can be checked, so even the free region lookup is unnecessary.
+		out.Issues = append(out.Issues, metricFailure(model.BudgetExhausted, 0))
 	} else {
 		call := wordstat.NewCall(ctx, s.Client, ledger, s.Config, in.Market)
 		checked, issues := lookupMetrics(call, data, span)

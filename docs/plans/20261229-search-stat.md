@@ -489,13 +489,13 @@ FR-026 · E5 · 3 ч · [12-dev-runbook.md §14](../discovery/2026-12-29-search-
 
 **Depends on:** T-126
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Проверить полное соответствие 26 FR и 52 AC выполненным тестам. Для пробелов сначала воспроизвести отказ, затем исправить причину.
-- [ ] Повторить проверки доступа, обоих клиентов и всех шести инструментов, бюджетов, примеров и отзыва ключа. Убедиться, что нет сетевых обращений к поставщикам.
-- [ ] Выполнить `sh scripts/coverage.sh`, `sh scripts/container-smoke.sh`, `sh scripts/release-check.sh` и измерение T-124. Записать покрытие и p95. При результате ниже 80% покрытия шаг не завершать.
-- [ ] Проверить отсутствие секретов и временных сборок. Реальная приёмка остаётся за владельцем.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Проверить полное соответствие 26 FR и 52 AC выполненным тестам. Для пробелов сначала воспроизвести отказ, затем исправить причину.
+- [x] Повторить проверки доступа, обоих клиентов и всех шести инструментов, бюджетов, примеров и отзыва ключа. Убедиться, что нет сетевых обращений к поставщикам.
+- [x] Выполнить `sh scripts/coverage.sh`, `sh scripts/container-smoke.sh`, `sh scripts/release-check.sh` и измерение T-124. Записать покрытие и p95. При результате ниже 80% покрытия шаг не завершать.
+- [x] Проверить отсутствие секретов и временных сборок. Реальная приёмка остаётся за владельцем.
+- [x] run validation commands - must pass before next task
 
 ### Task 28: Update documentation
 
