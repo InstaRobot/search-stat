@@ -64,14 +64,14 @@ FR-001 · E1 · 3 ч · [12-dev-runbook.md §1](../discovery/2026-12-29-search-s
 
 FR-002 · E1 · 3 ч · [12-dev-runbook.md §3](../discovery/2026-12-29-search-stat/12-dev-runbook.md). Правила в §3 регламента. Прочитать относительные пути от каталога JSON. Тестировать пустой ключ, пропущенный файл, неизвестное поле и отключённые источники.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/config` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Разобрать конфигурацию, файлы отдельных ключей, origin и соответствий стран. Отключённый источник имеет явный статус. В ошибках показывать только имена полей. (source: T-102)
-- [ ] Verify: AC-002-1: Given два разных ключа и разрешённые рынки. When загружена конфигурация. Then создано две записи доступа и задано множество рынков. (test: internal/config/config_test.go)
-- [ ] Verify: AC-002-2: Given ключ пуст, повторяется или Wordstat включён без folderId. When выполнен сценарий «Настройки без секретов в образе». Then старт остановлен до открытия порта без печати значений. (test: internal/config/config_test.go)
-- [ ] Повторить `go test -count=1 ./internal/config` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/config` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Разобрать конфигурацию, файлы отдельных ключей, origin и соответствий стран. Отключённый источник имеет явный статус. В ошибках показывать только имена полей. (source: T-102)
+- [x] Verify: AC-002-1: Given два разных ключа и разрешённые рынки. When загружена конфигурация. Then создано две записи доступа и задано множество рынков. (test: internal/config/config_test.go)
+- [x] Verify: AC-002-2: Given ключ пуст, повторяется или Wordstat включён без folderId. When выполнен сценарий «Настройки без секретов в образе». Then старт остановлен до открытия порта без печати значений. (test: internal/config/config_test.go)
+- [x] Повторить `go test -count=1 ./internal/config` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 3: Модель одного вызова
 
