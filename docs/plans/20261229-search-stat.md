@@ -149,14 +149,14 @@ FR-006 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-sear
 
 FR-007 · E2 · 4 ч · [02-tech-spec.md §4.2](../discovery/2026-12-29-search-stat/02-tech-spec.md). Сравнить broad, phrase, exact и raw. Длину проверять после добавления операторов. Недельный или месячный ряд не должен ослаблять ограничения ввода.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Реализовать режимы broad, phrase, exact и raw, проверку длины после формирования и матрицу операторов по периодам. (source: T-107)
-- [ ] Verify: AC-007-1: Given введено «мобильный интернет». When выбран exact. Then получено выражение со всеми тремя ограничениями из контракта. (test: internal/wordstat/match_test.go)
-- [ ] Verify: AC-007-2: Given выбрана месячная история с кавычками. When выполнен сценарий «Варианты сопоставления». Then unsupported_match до платного обращения. (test: internal/wordstat/match_test.go)
-- [ ] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Реализовать режимы broad, phrase, exact и raw, проверку длины после формирования и матрицу операторов по периодам. (source: T-107)
+- [x] Verify: AC-007-1: Given введено «мобильный интернет». When выбран exact. Then получено выражение со всеми тремя ограничениями из контракта. (test: internal/wordstat/match_test.go)
+- [x] Verify: AC-007-2: Given выбрана месячная история с кавычками. When выполнен сценарий «Варианты сопоставления». Then unsupported_match до платного обращения. (test: internal/wordstat/match_test.go)
+- [x] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 8: Топ и ассоциации
 
