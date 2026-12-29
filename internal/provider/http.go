@@ -11,6 +11,7 @@ import (
 
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/model"
+	"github.com/InstaRobot/search-stat/internal/ops"
 )
 
 const maxBody = 8 << 20
@@ -113,10 +114,12 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 		return nil, &Failure{Code: code}
 	}
 	ctx := req.Context()
+	queued := time.Now()
 	select {
 	case slots <- struct{}{}:
 		defer func() { <-slots }()
 	case <-ctx.Done():
+		ops.Queue(ctx, time.Since(queued))
 		r.Release()
 		return nil, &Failure{Code: model.Deadline}
 	}
@@ -126,6 +129,7 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 	} else {
 		sent = c.limits.start(ctx, r)
 	}
+	ops.Queue(ctx, time.Since(queued))
 	if !sent {
 		r.Release()
 		return nil, &Failure{Code: model.Deadline}

@@ -2,10 +2,14 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"math"
+	"mime"
 	"net/http"
 	"time"
 
@@ -14,6 +18,7 @@ import (
 	"github.com/InstaRobot/search-stat/internal/buildinfo"
 	"github.com/InstaRobot/search-stat/internal/config"
 	"github.com/InstaRobot/search-stat/internal/model"
+	"github.com/InstaRobot/search-stat/internal/ops"
 	"github.com/InstaRobot/search-stat/internal/provider"
 	"github.com/InstaRobot/search-stat/internal/service"
 	"github.com/InstaRobot/search-stat/internal/trends"
@@ -33,7 +38,7 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 	for _, tool := range contract.Tools {
 		tools[tool.Name] = tool
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "search-stat", Version: buildinfo.Version}, &mcp.ServerOptions{SupportedProtocolVersions: []string{"2026-07-28", "2025-11-25"}})
+	server := mcp.NewServer(&mcp.Implementation{Name: "search-stat", Version: buildinfo.Version}, &mcp.ServerOptions{Logger: slog.New(slog.DiscardHandler), SupportedProtocolVersions: []string{"2026-07-28", "2025-11-25"}})
 	register(server, tools["search_capabilities"], s.SearchCapabilities)
 	register(server, tools["keyword_ideas"], s.KeywordIdeas)
 	register(server, tools["keyword_metrics"], s.KeywordMetrics)
@@ -41,9 +46,9 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 	a := adapter{s}
 	register(server, tools["keyword_regions"], a.regions)
 	register(server, tools["google_trending_now"], a.trending)
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Logger: slog.New(slog.DiscardHandler), Stateless: true, JSONResponse: true})
 	mux := http.NewServeMux()
-	mux.Handle("POST /mcp", access.Middleware(cfg, handler))
+	mux.Handle("POST /mcp", access.Middleware(cfg, boundedBody(handler)))
 	return mux
 }
 
@@ -59,7 +64,23 @@ func register[I, O any](server *mcp.Server, tool *mcp.Tool, call func(context.Co
 		if err := json.Unmarshal(req.Params.Arguments, &limits); err != nil {
 			return nil, zero, err
 		}
-		out := call(ctx, budget.New(limits.Kopecks, limits.Calls), in)
+		ledger := budget.New(limits.Kopecks, limits.Calls)
+		// SDK sessions can detach cancellation while retaining context values.
+		if request, ok := ctx.Value(requestKey{}).(context.Context); ok {
+			var cancel context.CancelFunc
+			reqContext := ctx
+			ctx, cancel = context.WithCancel(request)
+			defer cancel()
+			stop := context.AfterFunc(reqContext, cancel)
+			defer stop()
+		}
+		// Leave the transport time to serialize a partial result.
+		if end, ok := ctx.Deadline(); ok {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadline(ctx, end.Add(-500*time.Millisecond))
+			defer cancel()
+		}
+		out := call(ctx, ledger, in)
 		data, err := json.Marshal(out)
 		if err != nil {
 			return nil, zero, err
@@ -68,6 +89,7 @@ func register[I, O any](server *mcp.Server, tool *mcp.Tool, call func(context.Co
 		if err := json.Unmarshal(data, &header); err != nil {
 			return nil, zero, err
 		}
+		ops.Record(ctx, tool.Name, header.Status, ledger.Usage())
 		if header.Status == model.Error {
 			// The SDK skips automatic structured output for tool errors.
 			return &mcp.CallToolResult{IsError: true, StructuredContent: json.RawMessage(data), Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}, zero, nil
@@ -132,4 +154,28 @@ func list[T any](now func() time.Time, l *budget.Ledger, market string, source m
 		out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: model.CostUncertain, Message: "Final charge is unknown"})
 	}
 	return out
+}
+
+type requestKey struct{}
+
+func boundedBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || typ != "application/json" {
+			http.Error(w, "unsupported media type", 415)
+			return
+		}
+		const limit = 256 << 10
+		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+		if len(body) > limit {
+			http.Error(w, "request too large", 413)
+			return
+		}
+		if err != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestKey{}, r.Context())))
+	})
 }

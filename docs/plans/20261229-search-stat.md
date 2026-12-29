@@ -404,14 +404,14 @@ FR-021 · E3 · 5 ч · [06-api-contracts.md §1](../discovery/2026-12-29-search
 
 FR-022 · E4 · 4 ч · [03-architecture.md §9](../discovery/2026-12-29-search-stat/03-architecture.md). Ограничить до 16 вызовов, применить таймауты, GET /live и /ready, отмену при завершении. Активный ключ и тестовая фраза отсутствуют в stderr.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./cmd/search-stat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Связать конфигурацию и обработчики, добавить сигналы, диагностические маршруты и редактирование журналов по списку разрешённых полей. (source: T-122)
-- [ ] Verify: AC-022-1: Given процесс запущен с валидным конфигом. When проверяют live и ready. Then ответы локальны, нет платных проб. (test: cmd/search-stat/main_test.go)
-- [ ] Verify: AC-022-2: Given отмена или завершение во время обхода. When выполнен сценарий «Готовность процесса». Then нет новых запросов, в логах нет фраз и секретов. (test: cmd/search-stat/main_test.go)
-- [ ] Повторить `go test -count=1 ./cmd/search-stat` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./cmd/search-stat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Связать конфигурацию и обработчики, добавить сигналы, диагностические маршруты и редактирование журналов по списку разрешённых полей. (source: T-122)
+- [x] Verify: AC-022-1: Given процесс запущен с валидным конфигом. When проверяют live и ready. Then ответы локальны, нет платных проб. (test: cmd/search-stat/main_test.go)
+- [x] Verify: AC-022-2: Given отмена или завершение во время обхода. When выполнен сценарий «Готовность процесса». Then нет новых запросов, в логах нет фраз и секретов. (test: cmd/search-stat/main_test.go)
+- [x] Повторить `go test -count=1 ./cmd/search-stat` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 23: Контроль бюджетов и неполных данных
 
