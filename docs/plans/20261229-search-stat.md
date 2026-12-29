@@ -474,14 +474,14 @@ FR-025 · E5 · 4 ч · [12-dev-runbook.md §9](../discovery/2026-12-29-search-s
 
 FR-026 · E5 · 3 ч · [12-dev-runbook.md §14](../discovery/2026-12-29-search-stat/12-dev-runbook.md). Выполнить sh scripts/release-check.sh. Отразить проверенные критерии отдельно от двух неподтверждённых реальных рынков.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./tests/integration` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Подготовить воспроизводимую локальную проверку двух рынков и форму протокола реального запуска. Автоматический этап работает только с фикстурами. (source: T-126)
-- [ ] Verify: AC-026-1: Given локальная проверка прошла без учётных данных. When сформирован отчёт. Then раздельные результаты RU и RS, реальные вызовы помечены как не выполненные. (test: tests/integration/release_test.go)
-- [ ] Verify: AC-026-2: Given нет подтверждения точности или покрытия. When выполнен сценарий «Готовность к приёмке». Then статус готовности к реальному выпуску не выставлен. (test: tests/integration/release_test.go)
-- [ ] Повторить `go test -count=1 ./tests/integration` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./tests/integration` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Подготовить воспроизводимую локальную проверку двух рынков и форму протокола реального запуска. Автоматический этап работает только с фикстурами. (source: T-126)
+- [x] Verify: AC-026-1: Given локальная проверка прошла без учётных данных. When сформирован отчёт. Then раздельные результаты RU и RS, реальные вызовы помечены как не выполненные. (test: tests/integration/release_test.go)
+- [x] Verify: AC-026-2: Given нет подтверждения точности или покрытия. When выполнен сценарий «Готовность к приёмке». Then статус готовности к реальному выпуску не выставлен. (test: tests/integration/release_test.go)
+- [x] Повторить `go test -count=1 ./tests/integration` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 27: Verify acceptance criteria
 
