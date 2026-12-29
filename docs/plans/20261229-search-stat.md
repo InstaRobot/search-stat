@@ -268,14 +268,14 @@ FR-013 · E2 · 5 ч · [02-tech-spec.md §4.2](../discovery/2026-12-29-search-s
 
 FR-014 · E2 · 4 ч · [02-tech-spec.md §5.1](../discovery/2026-12-29-search-stat/02-tech-spec.md). На 29 декабря 2026 проверить окна сентябрь–ноябрь, июнь–август и те же три месяца прошлого года. Нулевая база исключает процент.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/analysis` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Ввести инъекцию времени и вычислять два темпа, абсолютные разницы и причины отсутствия процента на полных интервалах. (source: T-114)
-- [ ] Verify: AC-014-1: Given три суммы 4500, 3000 и 2250. When выбран период в три месяца. Then рост равен 50% и 100% соответственно. (test: internal/analysis/windows_test.go)
-- [ ] Verify: AC-014-2: Given база ноль или месяц пропущен. When выполнен сценарий «Изменение спроса». Then процент отсутствует с разными кодами причин. (test: internal/analysis/windows_test.go)
-- [ ] Повторить `go test -count=1 ./internal/analysis` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/analysis` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Ввести инъекцию времени и вычислять два темпа, абсолютные разницы и причины отсутствия процента на полных интервалах. (source: T-114)
+- [x] Verify: AC-014-1: Given три суммы 4500, 3000 и 2250. When выбран период в три месяца. Then рост равен 50% и 100% соответственно. (test: internal/analysis/windows_test.go)
+- [x] Verify: AC-014-2: Given база ноль или месяц пропущен. When выполнен сценарий «Изменение спроса». Then процент отсутствует с разными кодами причин. (test: internal/analysis/windows_test.go)
+- [x] Повторить `go test -count=1 ./internal/analysis` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 15: Повторяющийся сезон
 
