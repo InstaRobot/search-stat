@@ -370,14 +370,14 @@ FR-019 · E2 · 3 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-sear
 
 FR-020 · E3 · 4 ч · [03-architecture.md §6](../discovery/2026-12-29-search-stat/03-architecture.md). Отсутствующий Origin допустим у авторизованного серверного клиента. Отзыв действует с перезапуска. Проверить до чтения тела.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/access` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Защитить маршрут до чтения тела и вызова сервисов. Проверять список origin, при смене конфигурации применять отзыв ключа. (source: T-120)
-- [ ] Verify: AC-020-1: Given два ключа действуют и один отозван. When конфигурация перезагружена. Then только оставшийся ключ допускается, отказ 401 до расходов. (test: internal/access/middleware_test.go)
-- [ ] Verify: AC-020-2: Given присутствует чужой Origin. When выполнен сценарий «Доступ каждого агента». Then 403 без показа секрета. (test: internal/access/middleware_test.go)
-- [ ] Повторить `go test -count=1 ./internal/access` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/access` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Защитить маршрут до чтения тела и вызова сервисов. Проверять список origin, при смене конфигурации применять отзыв ключа. (source: T-120)
+- [x] Verify: AC-020-1: Given два ключа действуют и один отозван. When конфигурация перезагружена. Then только оставшийся ключ допускается, отказ 401 до расходов. (test: internal/access/middleware_test.go)
+- [x] Verify: AC-020-2: Given присутствует чужой Origin. When выполнен сценарий «Доступ каждого агента». Then 403 без показа секрета. (test: internal/access/middleware_test.go)
+- [x] Повторить `go test -count=1 ./internal/access` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 21: Протокол и схемы
 
