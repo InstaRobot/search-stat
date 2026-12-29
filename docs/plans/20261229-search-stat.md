@@ -115,14 +115,14 @@ FR-004 · E1 · 4 ч · [02-tech-spec.md §3.2](../discovery/2026-12-29-search-s
 
 FR-005 · E1 · 4 ч · [03-architecture.md §4.4](../discovery/2026-12-29-search-stat/03-architecture.md). Только два фиксированных адреса поставщиков. 8 с на ответ и 8 МиБ после распаковки. Отделить заголовки, не повторять POST.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/provider` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Ввести раздельные клиенты HTTPS, общий ограничитель темпа Wordstat, отмену, пределы тела и разбор ошибок. Не повторять оплачиваемые вызовы автоматически. (source: T-105)
-- [ ] Verify: AC-005-1: Given два агента работают одновременно. When запущены запросы Wordstat. Then между стартами минимум 100 мс на весь процесс. (test: internal/provider/http_test.go)
-- [ ] Verify: AC-005-2: Given поставщик ответил 429, предложил редирект или истёк срок. When выполнен сценарий «Транспорт исходящих запросов». Then нет повторного списания и перехода, причина различима. (test: internal/provider/http_test.go)
-- [ ] Повторить `go test -count=1 ./internal/provider` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/provider` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Ввести раздельные клиенты HTTPS, общий ограничитель темпа Wordstat, отмену, пределы тела и разбор ошибок. Не повторять оплачиваемые вызовы автоматически. (source: T-105)
+- [x] Verify: AC-005-1: Given два агента работают одновременно. When запущены запросы Wordstat. Then между стартами минимум 100 мс на весь процесс. (test: internal/provider/http_test.go)
+- [x] Verify: AC-005-2: Given поставщик ответил 429, предложил редирект или истёк срок. When выполнен сценарий «Транспорт исходящих запросов». Then нет повторного списания и перехода, причина различима. (test: internal/provider/http_test.go)
+- [x] Повторить `go test -count=1 ./internal/provider` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 6: Поддержка рынков
 
