@@ -336,14 +336,14 @@ FR-017 · E2 · 5 ч · [02-tech-spec.md §5.2](../discovery/2026-12-29-search-s
 
 FR-018 · E2 · 5 ч · [02-tech-spec.md §5.2](../discovery/2026-12-29-search-stat/02-tech-spec.md). Одна ведомость на всё исследование. Без флага RSS выключен. Сбой запрошенной ленты при наличии данных Wordstat даёт partial.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/service` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Объединить источники идей по настройке, вести единый бюджет и историю, возвращать охват и частичный результат. Новые слова из ленты трактовать только как текст. (source: T-118)
-- [ ] Verify: AC-018-1: Given найдены 20 фраз, история трёх недоступна. When включены тренды. Then 17 успешных рядов, 3 причины, статус partial. (test: internal/service/topics_test.go)
-- [ ] Verify: AC-018-2: Given RSS отключён или недоступен. When выполнен сценарий «Комплексный поиск». Then в первом случае нет чтения, во втором сохранён Wordstat с предупреждением. (test: internal/service/topics_test.go)
-- [ ] Повторить `go test -count=1 ./internal/service` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/service` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Объединить источники идей по настройке, вести единый бюджет и историю, возвращать охват и частичный результат. Новые слова из ленты трактовать только как текст. (source: T-118)
+- [x] Verify: AC-018-1: Given найдены 20 фраз, история трёх недоступна. When включены тренды. Then 17 успешных рядов, 3 причины, статус partial. (test: internal/service/topics_test.go)
+- [x] Verify: AC-018-2: Given RSS отключён или недоступен. When выполнен сценарий «Комплексный поиск». Then в первом случае нет чтения, во втором сохранён Wordstat с предупреждением. (test: internal/service/topics_test.go)
+- [x] Повторить `go test -count=1 ./internal/service` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 19: Возможности и отдельные идеи
 
