@@ -217,14 +217,14 @@ FR-010 · E2 · 5 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-sear
 
 FR-011 · E2 · 3 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Не посылать фильтр regions методу распределения. Оставлять только поддерево страны и исходный affinityIndex.
 
-- [ ] write tests for new/changed functionality (success cases)
-- [ ] write tests for error/edge cases
-- [ ] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
-- [ ] Сопоставить GetRegionsDistribution с деревом и оставить только узлы нужной страны. Сохранять affinityIndex как отдельную метрику. (source: T-111)
-- [ ] Verify: AC-011-1: Given в ответе два города разных стран. When выбраны города одного рынка. Then возвращается только нужный город. (test: internal/wordstat/distribution_test.go)
-- [ ] Verify: AC-011-2: Given в ответе есть родитель и его потомки. When выполнен сценарий «Регионы и города». Then итог по ним не суммируется. (test: internal/wordstat/distribution_test.go)
-- [ ] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
-- [ ] run validation commands - must pass before next task
+- [x] write tests for new/changed functionality (success cases)
+- [x] write tests for error/edge cases
+- [x] Запустить `go test -count=1 ./internal/wordstat` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
+- [x] Сопоставить GetRegionsDistribution с деревом и оставить только узлы нужной страны. Сохранять affinityIndex как отдельную метрику. (source: T-111)
+- [x] Verify: AC-011-1: Given в ответе два города разных стран. When выбраны города одного рынка. Then возвращается только нужный город. (test: internal/wordstat/distribution_test.go)
+- [x] Verify: AC-011-2: Given в ответе есть родитель и его потомки. When выполнен сценарий «Регионы и города». Then итог по ним не суммируется. (test: internal/wordstat/distribution_test.go)
+- [x] Повторить `go test -count=1 ./internal/wordstat` и специальные проверки шага. Упростить код без изменения результата.
+- [x] run validation commands - must pass before next task
 
 ### Task 12: Лента текущих трендов
 

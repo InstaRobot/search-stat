@@ -29,11 +29,12 @@ func (m *Market) Descendant(id string) (string, bool) {
 }
 
 type Call struct {
-	tops     sync.Map // model.RequestKey -> topLookup, scoped to this call
-	dynamics sync.Map // model.RequestKey -> dynamicsLookup
-	send     func(budget.Method, []byte) ([]byte, *provider.Failure)
-	resolve  func() (*Market, *provider.Failure)
-	folder   string
+	tops          sync.Map // model.RequestKey -> topLookup, scoped to this call
+	dynamics      sync.Map // model.RequestKey -> dynamicsLookup
+	distributions sync.Map // model.RequestKey -> distributionLookup
+	send          func(budget.Method, []byte) ([]byte, *provider.Failure)
+	resolve       func() (*Market, *provider.Failure)
+	folder        string
 }
 
 // NewCall shares one tree lookup, including failures, across a single tool invocation.
