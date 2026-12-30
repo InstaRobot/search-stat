@@ -147,10 +147,12 @@ func vectorTransport(code string) transport {
 			case `"[!туристическая !сим !карта]"`:
 				count = 95
 			}
-			if code == "no_exact_match" {
-				phrase += " другой"
+			// Exact demand is in totalCount. The row repeats the broad demand.
+			total := fmt.Sprintf(`"totalCount":"%d",`, count)
+			if code == "missing_count" {
+				total = ""
 			}
-			return response(fmt.Sprintf(`{"totalCount":"1000","results":[{"phrase":%q,"count":"%d"}],"associations":[]}`, phrase, count)), nil
+			return response(fmt.Sprintf(`{%s"results":[{"phrase":%q,"count":"%d"}],"associations":[]}`, total, phrase, 40*count)), nil
 		case "/v2/wordstat/dynamics":
 			var q struct {
 				Phrase           string
@@ -205,6 +207,37 @@ func TestEmergingZeroBaseOverMCP(t *testing.T) {
 	row := got["candidates"].([]any)[0].(object)
 	changes := row["changes"].(object)
 	if len(lists["growing"].([]any)) != 0 || !reflect.DeepEqual(lists["emerging"], []any{row["id"]}) || changes["yoy_pct"] != nil || changes["delta_previous"] != 30.0 || row["peak_month"] != nil {
+		t.Fatal(got)
+	}
+}
+
+// The live API sends the date without a count for months it does not report.
+func TestPossiblyNewOverMCP(t *testing.T) {
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/v2/wordstat/dynamics" {
+			return normal(r)
+		}
+		var points []string
+		for i := range 24 {
+			date := time.Date(2024, 12, 1, 0, 0, 0, 0, time.UTC).AddDate(0, i, 0).Format(time.RFC3339)
+			if i < 21 {
+				points = append(points, fmt.Sprintf(`{"date":%q}`, date))
+			} else {
+				points = append(points, fmt.Sprintf(`{"date":%q,"count":"%d","share":1e-06}`, date, []int{46, 43, 101}[i-21]))
+			}
+		}
+		return response(`{"results":[` + strings.Join(points, ",") + `]}`), nil
+	}, false)
+	got := rawCall(t, s, "topic_candidates", object{"market": "RU", "seeds": []string{"новинка"}})
+	lists := got["rankings"].(object)
+	row := got["candidates"].([]any)[0].(object)
+	changes := row["changes"].(object)
+	if !reflect.DeepEqual(lists["possibly_new"], []any{row["id"]}) || len(lists["emerging"].([]any)) != 0 || len(lists["growing"].([]any)) != 0 ||
+		changes["recent"] != 190.0 || changes["year_ago"] != nil || changes["yoy_pct"] != nil || issueCode(got) != "missing_period" {
+		t.Fatal(got)
+	}
+	got = rawCall(t, s, "topic_candidates", object{"market": "RU", "seeds": []string{"новинка"}, "rankings": []string{"possibly_new"}, "ranking_priority": "possibly_new"})
+	if lists := got["rankings"].(object); len(lists) != 1 || len(lists["possibly_new"].([]any)) != 1 {
 		t.Fatal(got)
 	}
 }

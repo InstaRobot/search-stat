@@ -18,8 +18,8 @@ type TopRow struct {
 	Count  int64
 }
 
-// Top is shared read-only within one Call. TotalCount describes the expression,
-// not any individual row.
+// Top is shared read-only within one Call. TotalCount is the demand for the
+// expression with its operators. Row counts are always broad.
 type Top struct {
 	Parent, Expression    string
 	TotalCount            *int64

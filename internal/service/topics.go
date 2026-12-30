@@ -104,7 +104,7 @@ type TopicsResult struct {
 
 func (in TopicsInput) options() (research.Options, *model.Issue) {
 	if in.Rankings == nil {
-		in.Rankings = []string{"overall", "popular", "growing", "seasonal", "emerging"}
+		in.Rankings = []string{"overall", "popular", "growing", "seasonal", "emerging", "possibly_new"}
 	}
 	if in.RankingPriority == "" && len(in.Rankings) > 0 {
 		in.RankingPriority = in.Rankings[0]
@@ -137,7 +137,7 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 		return o, &model.Issue{Source: model.Service, Code: model.InvalidArgument, Message: "Invalid topic ranking or limit"}
 	}
 	for i, name := range in.Rankings {
-		if !slices.Contains([]string{"popular", "overall", "seasonal", "growing", "emerging"}, name) || slices.Contains(in.Rankings[:i], name) {
+		if !slices.Contains([]string{"popular", "overall", "seasonal", "growing", "emerging", "possibly_new"}, name) || slices.Contains(in.Rankings[:i], name) {
 			return o, &model.Issue{Source: model.Service, Code: model.InvalidArgument, Message: "Invalid rankings"}
 		}
 	}
@@ -233,7 +233,6 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 	}
 	call := wordstat.NewCall(ctx, s.Client, l, s.Config, in.Market)
 	checked := false
-	o.Capacity = l.MetricCapacity
 	summaries := make(map[model.CandidateKey]SeedSummary)
 	o.Top = func(p string) (*wordstat.Top, model.Code) {
 		top, fail := call.GetTop(p, "broad", o.Scope.Device, 50)

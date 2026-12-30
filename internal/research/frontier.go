@@ -16,7 +16,6 @@ type Options struct {
 	Priority                               string
 	Rank                                   analysis.RankOptions
 	Top                                    func(string) (*wordstat.Top, model.Code)
-	Capacity                               func() int
 	History                                func(*analysis.RankInput) (sent bool, stop model.Code)
 }
 
@@ -139,35 +138,13 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 	return r
 }
 
-// For a limited sample, cover the full range of volumes. Keep the response
-// order unchanged and try unused rows if validation costs no history slot.
-func historyOrder(size, capacity int) []int {
-	order := make([]int, 0, size)
-	sampled := make([]bool, size)
-	if capacity >= 2 && capacity < size {
-		for i := range capacity {
-			index := i * (size - 1) / (capacity - 1)
-			order = append(order, index)
-			sampled[index] = true
-		}
-	}
-	for i := range size {
-		if !sampled[i] {
-			order = append(order, i)
-		}
-	}
-	return order
-}
-
 func (r *Result) checkHistory(ctx context.Context, o Options, layer []analysis.RankInput, halt model.Code) model.Code {
 	needsHistory := slices.ContainsFunc(o.Rankings, func(name string) bool {
 		return name != "popular" && (name != "overall" || o.Rank.VolumeWeight != 1)
 	})
-	available := o.HistoryLimit - r.HistoryAttempted
-	if o.Capacity != nil {
-		available = min(available, o.Capacity())
-	}
-	for _, i := range historyOrder(len(layer), available) {
+	// The layer is in volume order. Rare phrases often have no monthly counts,
+	// so a limited budget finds more growth among the largest ones.
+	for i := range layer {
 		row := &layer[i]
 
 		if ctx.Err() != nil && halt == "" {

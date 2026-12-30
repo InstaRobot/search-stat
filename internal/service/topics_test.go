@@ -119,11 +119,13 @@ func TestDefaultGrowthBeyondTopTwenty(t *testing.T) {
 func TestCoverageDefaults(t *testing.T) {
 	in := TopicsInput{Market: "RU", Seeds: []string{"чай"}}
 	o, issue := in.options()
-	if issue != nil || o.HistoryLimit != 100 || o.MaxDepth != 1 || !slices.Contains(o.Rankings, "emerging") {
+	if issue != nil || o.HistoryLimit != 100 || o.MaxDepth != 1 || !slices.Equal(o.Rankings, []string{"overall", "popular", "growing", "seasonal", "emerging", "possibly_new"}) {
 		t.Fatal(o, issue)
 	}
 	s, _, in := topicFixture(t)
 	in.MaxDepth = 0
+	// Rare phrases often have no monthly counts. Spend on the largest first.
+	skipped := func(c Topic) bool { return c.History == model.Skipped }
 	for _, explicit := range []bool{true, false} {
 		if explicit {
 			in.HistoryLimit = new(3)
@@ -131,7 +133,7 @@ func TestCoverageDefaults(t *testing.T) {
 			in.HistoryLimit = nil
 		}
 		r := s.TopicCandidates(t.Context(), budget.New(nil, 4), in)
-		if r.Usage.Dynamics != 3 || r.Candidates[0].History == model.Skipped || r.Candidates[19].History == model.Skipped || r.Candidates[9].History == model.Skipped || r.Coverage.Unverified != 19 {
+		if r.Usage.Dynamics != 3 || r.Coverage.Unverified != 20-r.Coverage.HistoryComplete || slices.ContainsFunc(r.Candidates[:3], skipped) || slices.ContainsFunc(r.Candidates[3:], func(c Topic) bool { return !skipped(c) }) {
 			t.Errorf("explicit history limit %v, coverage=%+v", explicit, r.Coverage)
 		}
 	}

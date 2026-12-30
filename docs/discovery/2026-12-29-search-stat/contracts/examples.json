@@ -404,7 +404,8 @@
             "b",
             "a"
           ],
-          "emerging": []
+          "emerging": [],
+          "possibly_new": []
         },
         "coverage": {
           "found": 2,
@@ -561,7 +562,8 @@
             "b",
             "a"
           ],
-          "emerging": []
+          "emerging": [],
+          "possibly_new": []
         },
         "coverage": {
           "found": 2,
@@ -640,9 +642,9 @@
         "retrieved_at": "2026-12-29T17:00:00Z",
         "issues": [
           {
-            "code": "no_exact_match",
+            "code": "missing_count",
             "source": "yandex_wordstat",
-            "message": "Нет строки с точным совпадением.",
+            "message": "Wordstat не передал число запросов.",
             "index": 0,
             "retryable": false
           }
@@ -669,7 +671,7 @@
             "window": "rolling_30d",
             "count_30d": null,
             "points": [],
-            "reason": "no_exact_match"
+            "reason": "missing_count"
           }
         ],
         "period": null,
@@ -1171,7 +1173,8 @@
             "b",
             "a"
           ],
-          "emerging": []
+          "emerging": [],
+          "possibly_new": []
         },
         "coverage": {
           "found": 2,

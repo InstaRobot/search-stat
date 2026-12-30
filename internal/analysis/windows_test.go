@@ -56,6 +56,46 @@ func TestDemandWindows(t *testing.T) {
 	checkNumber(t, c.YearAgo, 2250)
 }
 
+func TestUnknownBaseGrowth(t *testing.T) {
+	w, issue := NewWindows(time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC), 3)
+	if issue != nil {
+		t.Fatal(issue)
+	}
+	month := func(date string, count int64) model.Point {
+		if count < 0 { // Wordstat sent the date without a count.
+			return model.Point{Date: date}
+		}
+		return monthPoint(date, count)
+	}
+	const gap = -1
+	for _, tc := range []struct {
+		name                      string
+		yearAgo, previous, recent [3]int64
+		want                      *int64
+	}{
+		{"live: mcp сервер для ии", [3]int64{gap, gap, gap}, [3]int64{30, 68, 42}, [3]int64{108, 154, 330}, new(int64(452))},
+		{"known part of the previous window", [3]int64{gap, gap, gap}, [3]int64{gap, gap, 181}, [3]int64{2150, 2938, 1848}, new(int64(6755))},
+		{"no earlier counts", [3]int64{gap, gap, gap}, [3]int64{gap, gap, gap}, [3]int64{36, 638, 464}, new(int64(1138))},
+		{"fading", [3]int64{gap, gap, gap}, [3]int64{gap, 925, 1035}, [3]int64{840, 391, 96}, nil},
+		{"flat", [3]int64{gap, gap, gap}, [3]int64{10, 10, 10}, [3]int64{10, 10, 10}, nil},
+		{"partly known year ago", [3]int64{gap, 30, 35}, [3]int64{260, 241, 253}, [3]int64{459, 973, 1151}, nil},
+		{"measured zero", [3]int64{0, 0, 0}, [3]int64{0, 0, 0}, [3]int64{10, 10, 10}, nil},
+		{"incomplete recent window", [3]int64{gap, gap, gap}, [3]int64{1, 1, 1}, [3]int64{gap, 500, 500}, nil},
+	} {
+		var points []model.Point
+		for i, m := range []string{"09", "10", "11"} {
+			points = append(points, month("2025-"+m+"-01", tc.yearAgo[i]), month("2026-"+m+"-01", tc.recent[i]))
+		}
+		for i, m := range []string{"06", "07", "08"} {
+			points = append(points, month("2026-"+m+"-01", tc.previous[i]))
+		}
+		got := w.Compare(points).UnknownBaseDelta
+		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestIndependentBases(t *testing.T) {
 	now := time.Date(2024, 4, 1, 1, 0, 0, 0, time.FixedZone("east", 2*3600))
 	w, issue := NewWindows(now, 1)

@@ -41,7 +41,7 @@ func (r RankInput) comparison(compare string) (*float64, *int64) {
 // Reasons describe eligibility before truncation. The input order is preserved.
 func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]Assessment) {
 	details := make(map[string]Assessment, len(rows))
-	var popular, growing, emerging, seasonal, overall []RankInput
+	var popular, growing, emerging, possiblyNew, seasonal, overall []RankInput
 	var maxCount int64
 	for _, r := range rows {
 		reasons := []string{}
@@ -69,6 +69,12 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 				(*r.YearAgo == 0 || r.DeltaYear != nil && *r.DeltaYear >= *r.YearAgo) {
 				emerging = append(emerging, r)
 				reasons = append(reasons, "emerging")
+			}
+			// Keep an unreported base apart from a measured one. Disputed
+			// observations are also absent, but do not suggest a new topic.
+			if r.UnknownBaseDelta != nil && r.HistoryReason != model.InvalidProviderData {
+				possiblyNew = append(possiblyNew, r)
+				reasons = append(reasons, "possibly_new")
 			}
 			if r.ChangePct != nil && r.YoYPct != nil && delta != nil {
 				growth := min(*r.ChangePct, *r.YoYPct)
@@ -121,11 +127,12 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 	}
 
 	return map[string][]string{
-		"popular":  orderedIDs(popular, opts.ResultLimit, func(r RankInput) int64 { return *r.Count30D }),
-		"growing":  orderedIDs(growing, opts.ResultLimit, func(r RankInput) int64 { _, delta := r.comparison(opts.Compare); return *delta }),
-		"emerging": orderedIDs(emerging, opts.ResultLimit, func(r RankInput) int64 { return *r.DeltaPrevious }),
-		"seasonal": orderedIDs(seasonal, opts.ResultLimit, func(r RankInput) float64 { return *r.SeasonIndex }),
-		"overall":  orderedIDs(overall, opts.ResultLimit, func(r RankInput) float64 { return *details[r.ID].Score }),
+		"popular":      orderedIDs(popular, opts.ResultLimit, func(r RankInput) int64 { return *r.Count30D }),
+		"growing":      orderedIDs(growing, opts.ResultLimit, func(r RankInput) int64 { _, delta := r.comparison(opts.Compare); return *delta }),
+		"emerging":     orderedIDs(emerging, opts.ResultLimit, func(r RankInput) int64 { return *r.DeltaPrevious }),
+		"possibly_new": orderedIDs(possiblyNew, opts.ResultLimit, func(r RankInput) int64 { return *r.UnknownBaseDelta }),
+		"seasonal":     orderedIDs(seasonal, opts.ResultLimit, func(r RankInput) float64 { return *r.SeasonIndex }),
+		"overall":      orderedIDs(overall, opts.ResultLimit, func(r RankInput) float64 { return *details[r.ID].Score }),
 	}, details
 }
 

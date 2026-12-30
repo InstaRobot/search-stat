@@ -425,7 +425,7 @@ func TestREADME(t *testing.T) {
 		status, code string
 	}{
 		{"exact", 0, "ok", ""},
-		{"missing", 0, "partial", "no_exact_match"},
+		{"missing", 0, "partial", "missing_count"},
 		{"topics", 1, "ok", ""},
 		{"zero", 2, "error", "budget_exhausted"},
 	} {

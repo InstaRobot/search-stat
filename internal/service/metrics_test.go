@@ -48,7 +48,7 @@ func metricsFixture(t *testing.T) MetricsService {
 
 func TestRollingSuccess(t *testing.T) {
 	got := metricsFixture(t).KeywordMetrics(t.Context(), budget.New(nil, 1), MetricsInput{Window: "rolling_30d", Market: "RU", Match: "exact", Phrases: []string{"чай"}})
-	if got.Status != model.OK || got.Source != model.Wordstat || got.Rows[0].Expression != `"[!чай]"` || *got.Rows[0].Count30D != 17 {
+	if got.Status != model.OK || got.Source != model.Wordstat || got.Rows[0].Expression != `"[!чай]"` || *got.Rows[0].Count30D != 999 {
 		t.Fatal(got)
 	}
 	b, err := json.Marshal(got)
@@ -69,64 +69,47 @@ func TestRollingExact(t *testing.T) {
 	if u.Tree != 1 || u.Top != 3 || u.Dynamics != 0 || u.RSS != 0 || u.PaidCalls != 3 || u.EstimatedKopecks != 6 {
 		t.Fatal(u)
 	}
-	if got.Status != model.Partial || got.RetrievedAt != "2026-12-29T17:00:00Z" || len(got.Issues) != 1 || got.Issues[0].Code != model.NoExactMatch || *got.Issues[0].Index != 2 || len(got.Rows) != 4 {
+	if got.Status != model.OK || got.RetrievedAt != "2026-12-29T17:00:00Z" || len(got.Issues) != 0 || len(got.Rows) != 4 {
 		t.Fatal(got)
 	}
-	for i, n := range []int64{0, 17, -1, 17} {
-		row := got.Rows[i]
-		if row.Phrase != phrases[i] || row.Window != "rolling_30d" || row.Points == nil {
-			t.Fatal(row)
-		}
-		if i == 2 {
-			if row.Count30D != nil || *row.Reason != model.NoExactMatch || row.Expression != `"[!мобильный !интернет]"` {
-				t.Fatal(row)
-			}
-		} else if row.Reason != nil || row.Count30D == nil || *row.Count30D != n {
+	for i, row := range got.Rows {
+		// Rows report 0, 17 and a reordered 81. None of them is the exact count.
+		if row.Phrase != phrases[i] || row.Window != "rolling_30d" || row.Points == nil || row.Reason != nil || row.Count30D == nil || *row.Count30D != 999 {
 			t.Fatal(row)
 		}
 	}
-}
-
-func TestRollingMiss(t *testing.T) {
-	got := metricsFixture(t).KeywordMetrics(t.Context(), budget.New(nil, 1), MetricsInput{Window: "rolling_30d", Market: "RU", Match: "exact", Phrases: []string{"мобильный интернет"}})
-	b, err := json.Marshal(got)
-	if err != nil || got.Status != model.Partial || !strings.Contains(string(b), `"count_30d":null`) {
-		t.Fatal(string(b), err)
+	if got.Rows[2].Expression != `"[!мобильный !интернет]"` {
+		t.Fatal(got.Rows[2])
 	}
 }
 
-type duplicateTop struct {
+type fixedTop struct {
 	metricsClient
-	rows string
+	body string
 }
 
-func (c duplicateTop) Wordstat(ctx context.Context, l *budget.Ledger, m budget.Method, p []byte) ([]byte, *provider.Failure) {
+func (c fixedTop) Wordstat(ctx context.Context, l *budget.Ledger, m budget.Method, p []byte) ([]byte, *provider.Failure) {
 	data, fail := c.metricsClient.Wordstat(ctx, l, m, p)
 	if m == budget.Top && fail == nil {
-		data = []byte(`{"totalCount":"90","results":[` + c.rows + `],"associations":[{"phrase":"чай","count":"50"}]}`)
+		data = []byte(c.body)
 	}
 	return data, fail
 }
 
-func TestExactDuplicateCounts(t *testing.T) {
-	const low = `{"phrase":" ЧАЙ ","count":"3"}`
-	const high = `{"phrase":"чай","count":"9"}`
-	for _, rows := range []string{low + "," + high, high + "," + low, high + "," + high} {
-		s := metricsFixture(t)
-		s.Client = duplicateTop{metricsClient{t}, rows}
-		got := s.KeywordMetrics(t.Context(), budget.New(nil, 1), MetricsInput{Window: "rolling_30d", Market: "RU", Match: "exact", Phrases: []string{"чай"}})
-		row := got.Rows[0]
-		if row.Count30D == nil || *row.Count30D != 9 {
-			t.Errorf("expected 9 from %s, got %+v", rows, row)
-		}
-		if rows == high+","+high {
-			if row.Reason != nil || got.Status != model.OK || len(got.Issues) != 0 {
-				t.Errorf("equal counts: %+v", got)
-			}
-		} else if row.Reason == nil || *row.Reason != model.ConflictingCount || got.Status != model.Partial ||
-			len(got.Issues) != 1 || got.Issues[0].Code != model.ConflictingCount || got.Issues[0].Index == nil || *got.Issues[0].Index != 0 {
-			t.Errorf("conflict: %s %+v", rows, got)
-		}
+// Wordstat omits totalCount when it found no exact demand. The broad row must
+// not stand in for it: on the live API "kredit" returned 28 this way.
+func TestExactNeverReportsBroadRow(t *testing.T) {
+	s := metricsFixture(t)
+	s.Client = fixedTop{metricsClient{t}, `{"results":[{"phrase":"чай","count":"28"}],"associations":[]}`}
+	got := s.KeywordMetrics(t.Context(), budget.New(nil, 1), MetricsInput{Window: "rolling_30d", Market: "RU", Match: "exact", Phrases: []string{"чай"}})
+	row := got.Rows[0]
+	if row.Count30D != nil || row.Reason == nil || *row.Reason != model.MissingCount || got.Status != model.Partial ||
+		len(got.Issues) != 1 || got.Issues[0].Code != model.MissingCount || got.Issues[0].Index == nil || *got.Issues[0].Index != 0 {
+		t.Fatalf("%+v", got)
+	}
+	b, err := json.Marshal(got)
+	if err != nil || !strings.Contains(string(b), `"count_30d":null`) {
+		t.Fatal(string(b), err)
 	}
 }
 

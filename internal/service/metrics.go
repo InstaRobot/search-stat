@@ -211,56 +211,15 @@ func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.History
 		}
 		checked++
 		row.Expression = top.Expression
-		count, code := rollingCount(top, row.Match)
-		row.Count30D = count
-		if code != "" {
-			row.Reason = &code
-			message := "Нет строки с точным совпадением."
-			if code == model.MissingCount {
-				message = "Wordstat не передал число запросов."
-			} else if code == model.ConflictingCount && count == nil {
-				message = "Частота строки больше итога Wordstat. Точная частота неизвестна."
-			} else if code == model.ConflictingCount {
-				message = "Для точного совпадения получены разные значения. Выбрано наибольшее."
-			}
-			issues = append(issues, model.Issue{Code: code, Source: model.Wordstat, Index: &i, Message: message})
+		// Only the total applies the operators of the expression. Rows report
+		// broad demand, even the row that repeats the requested phrase.
+		row.Count30D = top.TotalCount
+		if row.Count30D == nil {
+			row.Reason = new(model.MissingCount)
+			issues = append(issues, model.Issue{Code: model.MissingCount, Source: model.Wordstat, Index: &i, Message: "Wordstat не передал число запросов."})
 		}
 	}
 	return checked, issues
-}
-
-func rollingCount(top *wordstat.Top, match string) (*int64, model.Code) {
-	if match != "exact" {
-		if top.TotalCount == nil {
-			return nil, model.MissingCount
-		}
-		return top.TotalCount, ""
-	}
-	scope := model.Scope{Match: match}
-	key := scope.Key(top.Parent)
-	var count *int64
-	var code model.Code
-	for _, row := range top.Results {
-		if scope.Key(row.Phrase) != key {
-			continue
-		}
-		if count != nil && row.Count != *count {
-			code = model.ConflictingCount
-		}
-		if count == nil || row.Count > *count {
-			count = &row.Count
-		}
-	}
-	if count != nil && top.TotalCount != nil && *count > *top.TotalCount {
-		return nil, model.ConflictingCount
-	}
-	if count == nil {
-		if top.MissingParentCount {
-			return nil, model.MissingCount
-		}
-		return nil, model.NoExactMatch
-	}
-	return count, code
 }
 
 func metricFailure(code model.Code, index int) model.Issue {

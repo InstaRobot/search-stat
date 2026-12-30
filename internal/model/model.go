@@ -45,7 +45,6 @@ const (
 	ProviderTimeout     Code = "provider_timeout"
 	ProviderUnavailable Code = "provider_unavailable"
 	InvalidProviderData Code = "invalid_provider_data"
-	NoExactMatch        Code = "no_exact_match"
 	MissingCount        Code = "missing_count"
 	MissingPeriod       Code = "missing_period"
 	ZeroBase            Code = "zero_base"

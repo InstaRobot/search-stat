@@ -28,7 +28,7 @@ func TestReleaseMarket(t *testing.T) {
 					if err := json.NewDecoder(r.Body).Decode(&q); err != nil || len(q.Regions) != 1 || q.Regions[0] != id || q.Phrase != `"[!mobile !internet]"` {
 						return nil, fmt.Errorf("unexpected exact request: %+v (%v)", q, err)
 					}
-					return response(`{"totalCount":"20","results":[{"phrase":"mobile internet","count":"7"}],"associations":[]}`), nil
+					return response(`{"totalCount":"7","results":[{"phrase":"mobile internet","count":"20"}],"associations":[]}`), nil
 				case "/trending/rss":
 					if r.URL.Query().Get("geo") == market {
 						return response(fmt.Sprintf(`<rss version="2.0"><channel><link>https://trends.google.com/trending/rss?geo=%s</link><item><title>mobile internet</title></item></channel></rss>`, market)), nil

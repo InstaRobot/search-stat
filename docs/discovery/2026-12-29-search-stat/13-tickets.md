@@ -117,7 +117,7 @@ E2 · FR-009 · P0 · [06-api-contracts.md §2.4](06-api-contracts.md) · Пре
 `internal/service/metrics.go` · `internal/service/metrics_test.go`
 
 - **AC-009-1** Given три уникальные фразы и один повтор. When выполнен один вызов keyword_metrics. Then три GetTop, ноль GetDynamics и RSS, расчёт 6 копеек. Проверить в `internal/service/metrics_test.go`.
-- **AC-009-2** Given есть только перестановка или вложенная фраза. When выполнен сценарий «Быстрая проверка для статьи». Then no_exact_match, count=null без подмены totalCount. Проверить в `internal/service/metrics_test.go`.
+- **AC-009-2** Given есть строка фразы, а totalCount пропущен. When выполнен сценарий «Быстрая проверка для статьи». Then missing_count, count=null без подмены числом строки. Проверить в `internal/service/metrics_test.go`.
 
 #### T-110 · История Wordstat · 5 ч
 
@@ -189,7 +189,7 @@ E2 · FR-015 · P0 · [02-tech-spec.md §5.1](02-tech-spec.md) · Предшес
 
 E2 · FR-016 · P0 · [02-tech-spec.md §5.1](02-tech-spec.md) · Предшественники — T-114, T-115. Разблокирует T-117.
 
-**Цель** — построить пять рейтингов. Применить фильтры до нормирования, общий балл и независимые сортировки. Зафиксировать разрешение ничьих и причины отбора.
+**Цель** — построить шесть рейтингов. Применить фильтры до нормирования, общий балл и независимые сортировки. Зафиксировать разрешение ничьих и причины отбора.
 
 `internal/analysis/rank.go` · `internal/analysis/rank_test.go`
 

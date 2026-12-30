@@ -69,12 +69,14 @@ func TestSparseWordstat(t *testing.T) {
 		{"only total", `{"totalCount":"45"}`, "broad", "", 45.0},
 		{"empty object", `{}`, "broad", "missing_count", nil},
 		{"total zero", `{"totalCount":"0"}`, "phrase", "", 0.0},
-		{"omitted lists", `{"totalCount":"45"}`, "exact", "no_exact_match", nil},
-		{"matching row without count", `{"totalCount":"45","results":[{"phrase":"Red  tea"}]}`, "exact", "missing_count", nil},
-		{"different row without count", `{"totalCount":"45","results":[{"phrase":"tea red"}]}`, "exact", "no_exact_match", nil},
-		{"reordered", `{"totalCount":"45","results":[{"phrase":"tea red","count":"45"}]}`, "exact", "no_exact_match", nil},
-		{"contradiction", `{"totalCount":"10","results":[{"phrase":"red tea","count":"1000"}],"associations":[]}`, "exact", "conflicting_count", nil},
-		{"missing associations", `{"totalCount":"9","results":[{"phrase":"red tea","count":"6"}]}`, "exact", "", 6.0},
+		// With operators the live API counts them in totalCount only. The
+		// matching row still carries the broad demand for the same words.
+		{"exact below broad row", `{"totalCount":"32215","results":[{"phrase":"red tea","count":"6242808"}],"associations":[]}`, "exact", "", 32215.0},
+		{"exact without rows", `{"totalCount":"489"}`, "exact", "", 489.0},
+		{"exact reordered row", `{"totalCount":"45","results":[{"phrase":"tea red","count":"900"}]}`, "exact", "", 45.0},
+		{"exact row without count", `{"totalCount":"45","results":[{"phrase":"red tea"}]}`, "exact", "", 45.0},
+		{"exact broad row only", `{"results":[{"phrase":"red tea","count":"28"}],"associations":[{"phrase":"tea","count":"99"}]}`, "exact", "missing_count", nil},
+		{"exact empty object", `{}`, "exact", "missing_count", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := testServer(t, func(r *http.Request) (*http.Response, error) {

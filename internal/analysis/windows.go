@@ -2,6 +2,7 @@
 package analysis
 
 import (
+	"slices"
 	"time"
 
 	"github.com/InstaRobot/search-stat/internal/model"
@@ -32,27 +33,46 @@ func NewWindows(now time.Time, months int) (Windows, *model.Issue) {
 }
 
 type Changes struct {
-	Recent         *int64     `json:"recent"`
-	Previous       *int64     `json:"previous"`
-	YearAgo        *int64     `json:"year_ago"`
-	ChangePct      *float64   `json:"change_pct"`
-	YoYPct         *float64   `json:"yoy_pct"`
-	DeltaPrevious  *int64     `json:"delta_previous"`
-	DeltaYear      *int64     `json:"delta_year"`
-	PreviousReason model.Code `json:"-"`
-	YearReason     model.Code `json:"-"`
+	Recent        *int64   `json:"recent"`
+	Previous      *int64   `json:"previous"`
+	YearAgo       *int64   `json:"year_ago"`
+	ChangePct     *float64 `json:"change_pct"`
+	YoYPct        *float64 `json:"yoy_pct"`
+	DeltaPrevious *int64   `json:"delta_previous"`
+	DeltaYear     *int64   `json:"delta_year"`
+	// UnknownBaseDelta is set when Wordstat reports no count for the whole
+	// year-ago window while recent demand exceeds everything known before it.
+	UnknownBaseDelta *int64     `json:"-"`
+	PreviousReason   model.Code `json:"-"`
+	YearReason       model.Code `json:"-"`
 }
 
 const maxJSONCount = 1<<53 - 1
 
-func (p Period) sum(counts map[string]*int64) (*int64, model.Code) {
+// counts returns one entry per month, nil where Wordstat reported nothing.
+func (p Period) counts(all map[string]*int64) []*int64 {
 	first, err := time.Parse(time.DateOnly, p.From)
 	if err != nil {
+		return nil
+	}
+	var counts []*int64
+	for d := first; d.Format(time.DateOnly) <= p.To; d = d.AddDate(0, 1, 0) {
+		counts = append(counts, all[d.Format(time.DateOnly)])
+	}
+	return counts
+}
+
+func (p Period) unreported(all map[string]*int64) bool {
+	return !slices.ContainsFunc(p.counts(all), func(count *int64) bool { return count != nil })
+}
+
+func (p Period) sum(counts map[string]*int64) (*int64, model.Code) {
+	months := p.counts(counts)
+	if len(months) == 0 {
 		return nil, model.MissingPeriod
 	}
 	var total int64
-	for d := first; d.Format(time.DateOnly) <= p.To; d = d.AddDate(0, 1, 0) {
-		count := counts[d.Format(time.DateOnly)]
+	for _, count := range months {
 		if count == nil {
 			return nil, model.MissingPeriod
 		}
@@ -91,5 +111,18 @@ func (w Windows) Compare(points []model.Point) Changes {
 	c := Changes{Recent: recent, Previous: previous, YearAgo: yearAgo}
 	c.DeltaPrevious, c.ChangePct, c.PreviousReason = compare(previous, prevReason)
 	c.DeltaYear, c.YoYPct, c.YearReason = compare(yearAgo, yearReason)
+	if recent != nil && w.YearAgo.unreported(counts) {
+		// A missing month is unknown, not zero. Known months give the least
+		// the previous window could be.
+		delta := *recent
+		for _, count := range w.Previous.counts(counts) {
+			if count != nil {
+				delta -= *count
+			}
+		}
+		if delta > 0 {
+			c.UnknownBaseDelta = &delta
+		}
+	}
 	return c
 }

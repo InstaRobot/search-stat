@@ -181,14 +181,14 @@ FR-008 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-sear
 
 **Depends on:** T-108
 
-FR-009 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Сопоставить всю нормализованную строку results. Пропуск точного совпадения даёт null. Никаких вызовов истории и RSS.
+FR-009 · E2 · 4 ч · [06-api-contracts.md §2.4](../discovery/2026-12-29-search-stat/06-api-contracts.md). Взять totalCount выражения. Пропуск итога даёт null. Никаких вызовов истории и RSS.
 
 - [x] write tests for new/changed functionality (success cases)
 - [x] write tests for error/edge cases
 - [x] Запустить `go test -count=1 ./internal/service` на минимальном каркасе. Проверить, что тесты падают из-за недостающего поведения.
 - [x] Для rolling_30d использовать только GetTop и дерево. Проверять строку результата для exact, возвращать выражение, статус и дату. Не выполнять расширение. (source: T-109)
 - [x] Verify: AC-009-1: Given три уникальные фразы и один повтор. When выполнен один вызов keyword_metrics. Then три GetTop, ноль GetDynamics и RSS, расчёт 6 копеек. (test: internal/service/metrics_test.go)
-- [x] Verify: AC-009-2: Given есть только перестановка или вложенная фраза. When выполнен сценарий «Быстрая проверка для статьи». Then no_exact_match, count=null без подмены totalCount. (test: internal/service/metrics_test.go)
+- [x] Verify: AC-009-2: Given есть строка фразы, а totalCount пропущен. When выполнен сценарий «Быстрая проверка для статьи». Then missing_count, count=null без подмены числом строки. (test: internal/service/metrics_test.go)
 - [x] Повторить `go test -count=1 ./internal/service` и специальные проверки шага. Упростить код без изменения результата.
 - [x] run validation commands - must pass before next task
 

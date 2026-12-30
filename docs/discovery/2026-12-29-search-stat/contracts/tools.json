@@ -71,7 +71,6 @@
                     "provider_timeout",
                     "provider_unavailable",
                     "invalid_provider_data",
-                    "no_exact_match",
                     "missing_period",
                     "zero_base",
                     "budget_exhausted",
@@ -339,7 +338,7 @@
     },
     {
       "name": "keyword_ideas",
-      "description": "Найти уточнения и ассоциации за 30 дней в Яндексе. Один платный топ на уникальную исходную фразу. Значения пересекающихся фраз не складывать. Оценка 2 коп. за уникальную исходную фразу.",
+      "description": "Найти уточнения и ассоциации за 30 дней в Яндексе. Один платный топ на уникальную исходную фразу. Значения пересекающихся фраз не складывать. count_30d — широкая частота фразы при любом match. Точную даёт keyword_metrics. Оценка 2 коп. за уникальную исходную фразу.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -442,7 +441,6 @@
                     "provider_timeout",
                     "provider_unavailable",
                     "invalid_provider_data",
-                    "no_exact_match",
                     "missing_period",
                     "zero_base",
                     "budget_exhausted",
@@ -737,7 +735,7 @@
     },
     {
       "name": "keyword_metrics",
-      "description": "Проверить готовые фразы за 30 дней в Яндексе (rolling_30d) или получить календарный ряд (history). Для точной проверки выбрать exact. Точные операторы недоступны в недельной и месячной истории. У Google RSS нет этой метрики. Оценка 2 коп. за уникальную фразу. Для проверки заголовка задайте window=rolling_30d и match=exact. Значение null означает отсутствие подтверждённого числа.",
+      "description": "Проверить готовые фразы за 30 дней в Яндексе (rolling_30d) или получить календарный ряд (history). Для точной проверки выбрать exact. Точные операторы недоступны в недельной и месячной истории. У Google RSS нет этой метрики. Оценка 2 коп. за уникальную фразу. Для проверки заголовка задайте window=rolling_30d и match=exact. Значение null означает, что Wordstat не передал число.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -903,7 +901,6 @@
                     "provider_timeout",
                     "provider_unavailable",
                     "invalid_provider_data",
-                    "no_exact_match",
                     "missing_period",
                     "zero_base",
                     "budget_exhausted",
@@ -1149,7 +1146,6 @@
                         "provider_timeout",
                         "provider_unavailable",
                         "invalid_provider_data",
-                        "no_exact_match",
                         "missing_period",
                         "zero_base",
                         "budget_exhausted",
@@ -1385,7 +1381,6 @@
                     "provider_timeout",
                     "provider_unavailable",
                     "invalid_provider_data",
-                    "no_exact_match",
                     "missing_period",
                     "zero_base",
                     "budget_exhausted",
@@ -1715,7 +1710,6 @@
                     "provider_timeout",
                     "provider_unavailable",
                     "invalid_provider_data",
-                    "no_exact_match",
                     "missing_period",
                     "zero_base",
                     "budget_exhausted",
@@ -2040,20 +2034,22 @@
                 "popular",
                 "growing",
                 "seasonal",
-                "emerging"
+                "emerging",
+                "possibly_new"
               ]
             },
             "uniqueItems": true,
             "minItems": 1,
-            "maxItems": 5,
+            "maxItems": 6,
             "default": [
               "overall",
               "popular",
               "growing",
               "seasonal",
-              "emerging"
+              "emerging",
+              "possibly_new"
             ],
-            "description": "Для emerging нужен рост к предыдущему окну и от 0 до 5 запросов год назад. При ненулевой годовой базе спрос должен как минимум удвоиться."
+            "description": "Для emerging нужен рост к предыдущему окну и от 0 до 5 запросов год назад. При ненулевой годовой базе спрос должен как минимум удвоиться. possibly_new — спрос вырос, а за те же месяцы год назад Wordstat не передал чисел. База неизвестна, это не ноль."
           },
           "ranking_priority": {
             "enum": [
@@ -2061,7 +2057,8 @@
               "popular",
               "growing",
               "seasonal",
-              "emerging"
+              "emerging",
+              "possibly_new"
             ],
             "description": "Приоритет расширения из выбранных рейтингов. По умолчанию overall при наличии, иначе первый выбранный."
           },
@@ -2117,7 +2114,7 @@
             "minimum": 0,
             "maximum": 1000,
             "default": 100,
-            "description": "Предел платных запросов истории для всех ветвей. 0 отключает историю. Если лимита мало, берётся выборка по диапазону объёмов."
+            "description": "Предел платных запросов истории для всех ветвей. 0 отключает историю. Если лимита мало, первыми проверяются самые частые фразы."
           },
           "result_limit": {
             "type": "integer",
@@ -2200,7 +2197,6 @@
                     "provider_timeout",
                     "provider_unavailable",
                     "invalid_provider_data",
-                    "no_exact_match",
                     "missing_period",
                     "zero_base",
                     "budget_exhausted",
@@ -2723,6 +2719,16 @@
                 "maxItems": 10000
               },
               "emerging": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                },
+                "minItems": 0,
+                "maxItems": 10000
+              },
+              "possibly_new": {
                 "type": "array",
                 "items": {
                   "type": "string",

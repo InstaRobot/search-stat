@@ -248,7 +248,7 @@ HTTP middleware проверяет Origin и Bearer перед декодиро�
 | provider_denied | Каталог, область доступа и роль сервисного аккаунта |
 | unsupported_market | Страну в конфигурации и узел в дереве |
 | rate_limited | Соседние запросы, общий лимитер и квоту |
-| no_exact_match | Наличие исходной строки в results и операторы |
+| missing_count в exact | Наличие totalCount и операторы. Строка results показывает широкую частоту |
 | partial | issues, stop_reasons, coverage и остаток бюджета |
 | Не проходит ready | Ошибку загрузки настроек и доступность ключей UID процесса |
 

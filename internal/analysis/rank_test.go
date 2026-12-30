@@ -31,6 +31,27 @@ func TestEmergingFromSmallBase(t *testing.T) {
 		t.Fatal(ranks)
 	}
 }
+func TestPossiblyNewIsSeparate(t *testing.T) {
+	unknown := func(id string, count, delta int64) RankInput {
+		r := rankRow(id, count, 0, 0, 0, 0)
+		r.Changes = Changes{Recent: new(delta), UnknownBaseDelta: &delta, YearReason: model.MissingPeriod}
+		r.HistoryReason = model.MissingPeriod
+		return r
+	}
+	known := rankRow("known", 500, 0, 0, 500, 500)
+	known.YearAgo, known.ChangePct, known.YoYPct = new(int64(0)), nil, nil
+	disputed := unknown("disputed", 500, 9000)
+	disputed.HistoryReason = model.InvalidProviderData
+	rows := []RankInput{unknown("small", 900, 50), known, unknown("big", 100, 700), unknown("rare", 1, 800), disputed}
+	lists, details := Rank(rows, RankOptions{Compare: "previous", VolumeWeight: 0.5, MinVolume: 10})
+	if !slices.Equal(lists["possibly_new"], []string{"big", "small"}) || !slices.Equal(lists["emerging"], []string{"known"}) || len(lists["growing"]) != 0 {
+		t.Fatal(lists)
+	}
+	if !slices.Contains(details["big"].Reasons, "possibly_new") || slices.Contains(details["known"].Reasons, "possibly_new") || slices.Contains(details["disputed"].Reasons, "possibly_new") {
+		t.Fatal(details)
+	}
+}
+
 func TestOverallAvoidsSeasonAndTinyBaseBonus(t *testing.T) {
 	seasonal := rankRow("season", 1000, 9900, 0, 9900, 0)
 	seasonal.Season = Season{PeakMonth: new(int64(12)), SeasonIndex: new(6.)}
