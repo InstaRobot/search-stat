@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/InstaRobot/search-stat/internal/analysis"
 	"github.com/InstaRobot/search-stat/internal/budget"
@@ -157,7 +160,7 @@ func TestTopicHistory(t *testing.T) {
 	s, c, in := topicFixture(t)
 	in.IncludeGoogleTrends = true
 	got := s.TopicCandidates(t.Context(), budget.New(nil, 22), in)
-	if got.Status != model.Partial || len(got.Issues) != 3 || got.Coverage != (Coverage{20, 20, 20, 17, 3, 1}) || got.Usage.EstimatedKopecks != 44 || got.Usage.RSS != 1 || !slices.Equal(c.tops, []string{"чай", "чай 1"}) {
+	if got.Status != model.Partial || len(got.Issues) != 4 || got.Issues[0].Code != model.LiteralOnly || got.Coverage != (Coverage{20, 20, 20, 17, 3, 4, 1}) || got.Usage.EstimatedKopecks != 44 || got.Usage.RSS != 1 || !slices.Equal(c.tops, []string{"чай", "чай 1"}) {
 		t.Fatal(got, c.tops)
 	}
 	if len(got.Rankings["overall"]) != 10 || len(got.Candidates) != 20 {
@@ -337,5 +340,57 @@ func TestHistoryCountsDispatchesAndPreservesValidWindow(t *testing.T) {
 			!slices.ContainsFunc(got.Issues, func(i model.Issue) bool { return i.Code == model.InvalidProviderData }) {
 			t.Fatal(row, got.Issues)
 		}
+	}
+}
+
+type feedClient struct {
+	*topicClient
+	titles []string
+}
+
+func (c feedClient) RSS(context.Context, *budget.Ledger, string) ([]byte, *provider.Failure) {
+	body := `<rss version="2.0"><channel>`
+	for _, title := range c.titles {
+		body += "<item><title>" + title + "</title></item>"
+	}
+	return []byte(body + "</channel></rss>"), nil
+}
+
+// An empty selection has three causes. The response must tell them apart.
+func TestEmptyTrendSelection(t *testing.T) {
+	for name, tc := range map[string]struct {
+		seed    string
+		titles  []string
+		read    int
+		literal bool
+	}{
+		"empty feed":         {"интернет", nil, 0, false},
+		"unrelated feed":     {"интернет", []string{"футбол", "погода"}, 2, false},
+		"unknown inflection": {"ипотека", []string{"ставки по ипотеке"}, 1, true},
+	} {
+		s, c, in := topicFixture(t)
+		s.RSS = feedClient{c, tc.titles}
+		in.Seeds, in.Rankings, in.IncludeGoogleTrends = []string{tc.seed}, []string{"popular"}, true
+		got := s.TopicCandidates(t.Context(), budget.New(nil, 1), in)
+		if got.TopicsData == nil || got.Status != model.OK || got.Coverage.RSSRead != tc.read || got.Coverage.RSSSelected != 0 {
+			t.Errorf("%s: %+v", name, got)
+			continue
+		}
+		if tc.literal != (len(got.Issues) == 1 && got.Issues[0].Code == model.LiteralOnly && strings.Contains(got.Issues[0].Message, tc.seed)) {
+			t.Errorf("%s: issues %+v", name, got.Issues)
+		}
+	}
+}
+
+func TestLiteralWarningFitsSchema(t *testing.T) {
+	words := make([]string, 100)
+	for i := range words {
+		words[i] = strings.Repeat("ы", 390) + strconv.Itoa(i)
+	}
+	if n := utf8.RuneCountInString(literalWarning(words).Message); n > 512 {
+		t.Fatalf("message has %d characters", n)
+	}
+	if m := literalWarning([]string{"ипотека", "вклад"}).Message; !strings.Contains(m, "ипотека, вклад.") {
+		t.Fatal(m)
 	}
 }

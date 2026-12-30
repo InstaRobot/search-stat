@@ -396,3 +396,84 @@ func TestListFailures(t *testing.T) {
 		}
 	}
 }
+
+type schemaNode struct {
+	Description string
+	Properties  map[string]*schemaNode
+	Items       *schemaNode
+	AnyOf       []*schemaNode
+}
+
+func (n *schemaNode) at(path string) *schemaNode {
+	for name := range strings.SplitSeq(path, ".") {
+		for n != nil && n.Properties == nil && n.Items != nil {
+			n = n.Items
+		}
+		if n == nil {
+			return nil
+		}
+		n = n.Properties[name]
+	}
+	return n
+}
+
+// An agent sees only these texts. Each one guards against a costly or false
+// conclusion about the numbers.
+func TestSchemaExplainsNumbers(t *testing.T) {
+	var contract struct {
+		Tools []struct {
+			Name                      string
+			InputSchema, OutputSchema *schemaNode
+		}
+	}
+	if err := json.Unmarshal(schemas, &contract); err != nil {
+		t.Fatal(err)
+	}
+	texts := map[string]map[string]string{
+		"keyword_ideas":   {"items.count_30d": "Широкая"},
+		"keyword_metrics": {"rows.count_30d": "expression"},
+		"keyword_regions": {"items.count_30d": "match"},
+		"topic_candidates": {
+			"candidates.count_30d": "Широкая", "candidates.season_index": "peak_month", "candidates.peak_month": "null",
+			"candidates.score": "одной группы", "coverage": "unverified", "coverage.found": " ", "coverage.admitted": " ",
+			"coverage.history_attempted": " ", "coverage.history_complete": " ", "coverage.unverified": " ",
+			"coverage.rss_read": "literal_only", "coverage.rss_selected": "trend_rankings",
+		},
+	}
+	for _, tool := range contract.Tools {
+		want := map[string]string{"issues.retryable": "cost_uncertain", "usage": "оценка", "usage.uncertain": "повтор"}
+		for path, text := range texts[tool.Name] {
+			want[path] = text
+		}
+		for path, text := range want {
+			if n := tool.OutputSchema.at(path); n == nil || !strings.Contains(n.Description, text) {
+				t.Errorf("%s: %s does not mention %q", tool.Name, path, text)
+			}
+		}
+		if tool.Name == "keyword_metrics" {
+			for _, text := range []string{"60", "2018-01-01"} {
+				if n := tool.InputSchema.at("period"); !strings.Contains(n.Description, text) {
+					t.Errorf("period does not mention %s", text)
+				}
+			}
+		}
+	}
+}
+
+// Clients may run a read-only tool without asking and repeat an idempotent one.
+// Only the two free tools may be marked, the paid ones make no such promise.
+func TestReadOnlyHints(t *testing.T) {
+	h, _ := setup()
+	free := map[string]bool{"search_capabilities": true, "google_trending_now": true}
+	for _, v := range []string{"2025-11-25", "2026-07-28"} {
+		for _, tool := range rpc(t, h, v, "tools/list", "", "").Tools {
+			var want any
+			if free[tool["name"].(string)] {
+				want = map[string]any{"readOnlyHint": true, "idempotentHint": false}
+			}
+			if !reflect.DeepEqual(tool["annotations"], want) {
+				t.Errorf("%s %v: annotations %v, want %v", v, tool["name"], tool["annotations"], want)
+			}
+		}
+	}
+}

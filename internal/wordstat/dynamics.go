@@ -19,11 +19,26 @@ type HistoryRange struct {
 
 func (r HistoryRange) Len() int { return len(r.starts) }
 
+// The API rejects older history only after a request that may be charged. Its
+// documentation has no limits. These were observed on 2026-12-30.
+const dailyHistory = 60 * 24 * time.Hour
+
+var firstWeeklyAndMonthly = time.Date(2018, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// oldestPeriod returns the first date accepted at the given time.
+func oldestPeriod(period string, now time.Time) time.Time {
+	if period != "day" {
+		return firstWeeklyAndMonthly
+	}
+	const day = 24 * time.Hour
+	return now.UTC().Add(day - 1 - dailyHistory).Truncate(day)
+}
+
 func NewHistoryRange(period, from, to string, now time.Time) (HistoryRange, *model.Issue) {
-	invalid := &model.Issue{Code: model.InvalidArgument, Source: model.Service, Message: "Expected up to 10000 complete UTC periods"}
+	invalid := &model.Issue{Code: model.InvalidArgument, Source: model.Service, Message: "Expected complete UTC periods"}
 	a, e1 := time.Parse(time.DateOnly, from)
 	b, e2 := time.Parse(time.DateOnly, to)
-	if e1 != nil || e2 != nil || a.Year() < 1 || a.After(b) || b.AddDate(0, 0, 1).After(now.UTC()) {
+	if e1 != nil || e2 != nil || a.After(b) || b.AddDate(0, 0, 1).After(now.UTC()) {
 		return HistoryRange{}, invalid
 	}
 	r := HistoryRange{period: period, from: a, to: b}
@@ -44,10 +59,11 @@ func NewHistoryRange(period, from, to string, now time.Time) (HistoryRange, *mod
 	default:
 		return HistoryRange{}, invalid
 	}
+	if oldest := oldestPeriod(period, now); a.Before(oldest) {
+		return HistoryRange{}, &model.Issue{Code: model.InvalidArgument, Source: model.Service,
+			Message: "Wordstat has no " + period + " history before " + oldest.Format(time.DateOnly) + ". Move from to this date or later."}
+	}
 	for d := a; !d.After(b); d = d.AddDate(0, months, days) {
-		if len(r.starts) == 10000 {
-			return HistoryRange{}, invalid
-		}
 		r.starts = append(r.starts, d.Format(time.DateOnly))
 	}
 	return r, nil

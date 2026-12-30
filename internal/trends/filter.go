@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/InstaRobot/search-stat/internal/model"
 	"github.com/InstaRobot/search-stat/internal/wordstat"
 )
 
@@ -61,6 +60,7 @@ type Filter struct {
 	language         string
 	forms            map[string]string
 	include, exclude []term
+	literal          []string
 }
 
 func NewFilter(language string, seeds, include, exclude []string) Filter {
@@ -79,12 +79,25 @@ func NewFilter(language string, seeds, include, exclude []string) Filter {
 		// Literal matching still skips service words from both seed lists.
 		stop = strings.Fields(ruStop + " " + srStop)
 	}
+	// Explicit include terms may be numeric. A year in a seed alone
+	// is not evidence that an RSS headline is related.
+	topical := func(word string) bool {
+		return strings.ContainsFunc(word, unicode.IsLetter) && !slices.Contains(stop, strings.ToLower(word))
+	}
 	for _, seed := range seeds {
 		for _, word := range tokens(seed) {
-			// Explicit include terms may be numeric. A year in a seed alone
-			// is not evidence that an RSS headline is related.
-			if strings.ContainsFunc(word, unicode.IsLetter) && !slices.Contains(stop, strings.ToLower(word)) {
+			if topical(word) {
 				f.include = append(f.include, term{word, []string{f.key(word)}})
+			}
+		}
+	}
+	seen := make(map[string]bool)
+	for _, text := range slices.Concat(include, exclude, seeds) {
+		for _, word := range tokens(text) {
+			key := normalize(language, word)
+			if _, known := f.forms[key]; !known && !seen[key] && topical(word) {
+				seen[key] = true
+				f.literal = append(f.literal, word)
 			}
 		}
 	}
@@ -121,12 +134,9 @@ func (f Filter) phrases(texts []string) []term {
 	return terms
 }
 
-func (f Filter) Warning() model.Code {
-	if f.forms == nil {
-		return model.LiteralOnly
-	}
-	return ""
-}
+// Literal lists the words missing from the dictionary of the language. They
+// match a title only as written, so other forms can go unnoticed.
+func (f Filter) Literal() []string { return f.literal }
 
 // Match returns the first matching include phrase or seed word, or an empty
 // string if the title is excluded, unrelated or unsuitable for a broad query.

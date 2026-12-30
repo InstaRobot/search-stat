@@ -61,6 +61,7 @@ type Coverage struct {
 	HistoryAttempted int `json:"history_attempted"`
 	HistoryComplete  int `json:"history_complete"`
 	Unverified       int `json:"unverified"`
+	RSSRead          int `json:"rss_read"`
 	RSSSelected      int `json:"rss_selected"`
 }
 
@@ -156,21 +157,31 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 	return o, validateSeeds(in.Seeds, in.MetricsSource, device, "broad")
 }
 
+func literalWarning(words []string) model.Issue {
+	list := []rune(strings.Join(words, ", "))
+	if len(list) > 300 { // The schema limits the whole message to 512.
+		list = append(list[:300], '…')
+	}
+	return model.Issue{Source: model.Service, Code: model.LiteralOnly,
+		Message: "No other forms are known for: " + string(list) + ". Headlines match them only as written. Add more forms to trend_filter."}
+}
+
 type feedOrigins map[model.CandidateKey]model.Origin
 
-// headlines returns matching RSS titles in feed order, without duplicates.
-func (s TopicsService) headlines(ctx context.Context, l *budget.Ledger, in TopicsInput, scope model.Scope, out *TopicsResult) ([]string, feedOrigins) {
+// headlines returns matching RSS titles in feed order, without duplicates,
+// and the number of items read.
+func (s TopicsService) headlines(ctx context.Context, l *budget.Ledger, in TopicsInput, scope model.Scope, out *TopicsResult) ([]string, feedOrigins, int) {
 	if !in.IncludeGoogleTrends {
-		return nil, nil
+		return nil, nil, 0
 	}
 	items, fail := trends.NewCall(ctx, s.RSS, l, s.FeedConfig, in.Market).Feed()
 	if fail != nil {
 		out.Issues = append(out.Issues, model.LookupIssue(model.GoogleTrendsRSS, fail.Code))
-		return nil, nil
+		return nil, nil, 0
 	}
 	f := trends.NewFilter(in.TrendFilter.Language, in.Seeds, in.TrendFilter.Include, in.TrendFilter.Exclude)
-	if code := f.Warning(); code != "" {
-		out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: code, Message: "Using literal matching for trends"})
+	if words := f.Literal(); len(words) > 0 {
+		out.Issues = append(out.Issues, literalWarning(words))
 	}
 	var titles []string
 	origins := make(feedOrigins)
@@ -183,7 +194,7 @@ func (s TopicsService) headlines(ctx context.Context, l *budget.Ledger, in Topic
 		titles = append(titles, item.Title)
 		origins[key] = model.Origin{Kind: model.RSS, MatchedTerm: &term, ApproxTraffic: item.ApproxTraffic}
 	}
-	return titles, origins
+	return titles, origins, len(items)
 }
 
 func batchStop(call *wordstat.Call, code model.Code) model.Code {
@@ -230,7 +241,8 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 	}
 
 	var rss feedOrigins
-	o.Trends, rss = s.headlines(ctx, l, in, o.Scope, &out)
+	var rssRead int
+	o.Trends, rss, rssRead = s.headlines(ctx, l, in, o.Scope, &out)
 	indices := make(map[model.CandidateKey]int)
 	for i, p := range in.Seeds {
 		key := o.Scope.Key(p)
@@ -297,6 +309,7 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		return
 	}
 	out.finishTopics(result, o, windows, in.IncludeGoogleTrends, rss, indices)
+	out.Coverage.RSSRead = rssRead
 	for _, row := range result.Rows {
 		delete(summaries, row.Key)
 	}

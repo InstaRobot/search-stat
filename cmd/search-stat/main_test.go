@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -278,5 +281,69 @@ func TestShutdownAndCapacity(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "private-") || !strings.Contains(buf.String(), "request_id") {
 		t.Fatal("unsafe or missing log")
+	}
+}
+
+func configFile(t *testing.T, listen string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, data := range map[string]string{
+		"key":         "0123456789abcdef0123456789abcdef",
+		"config.json": `{"listen":"` + listen + `","agents":[{"id":"a","key_file":"key"}]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("SEARCH_STAT_CONFIG", filepath.Join(dir, "config.json"))
+}
+
+func TestHealthcheckCommand(t *testing.T) {
+	ready := true
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/ready" || !ready {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	addr := s.Listener.Addr().String()
+	check := func(name string, want int) {
+		t.Helper()
+		var b bytes.Buffer
+		text := ""
+		if want != 0 {
+			text = "{\"status\":\"unhealthy\"}\n"
+		}
+		if got := run([]string{"healthcheck"}, &b); got != want || b.String() != text {
+			t.Errorf("%s: exit %d, output %q", name, got, b.String())
+		}
+	}
+	configFile(t, addr)
+	check("ready", 0)
+	// Replacing a key takes effect at the next start. The running server is fine.
+	if err := os.Remove(filepath.Join(filepath.Dir(os.Getenv("SEARCH_STAT_CONFIG")), "key")); err != nil {
+		t.Fatal(err)
+	}
+	check("removed key", 0)
+	_, port, _ := net.SplitHostPort(addr)
+	configFile(t, "0.0.0.0:"+port)
+	check("wildcard address", 0)
+	ready = false
+	check("stopping", 1)
+	s.Close()
+	check("not running", 1)
+	t.Setenv("SEARCH_STAT_CONFIG", "missing.json")
+	check("unreadable configuration", 1)
+}
+
+func TestAddressInUse(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Close() }()
+	configFile(t, busy.Addr().String())
+	var b bytes.Buffer
+	if code := run(nil, &b); code != 1 || b.String() != "{\"status\":\"address_in_use\"}\n" {
+		t.Fatalf("exit %d, output %q", code, b.String())
 	}
 }

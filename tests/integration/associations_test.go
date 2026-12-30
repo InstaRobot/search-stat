@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"slices"
@@ -61,5 +62,40 @@ func TestOnlyAssociations(t *testing.T) {
 	out := rawCall(t, srv, "topic_candidates", args)
 	if issueCode(out) != "missing_count" || len(out["rankings"].(object)["popular"].([]any)) != 0 || len(out["association_rankings"].(object)["popular"].([]any)) != 1 || out["usage"].(object)["top"] != 1.0 {
 		t.Fatal(out)
+	}
+}
+
+// "C" is an association of the seed and a direct result one level deeper.
+func TestAssociationsKeepDirectTopic(t *testing.T) {
+	srv := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/v2/wordstat/topRequests" {
+			return normal(r)
+		}
+		var q struct{ Phrase string }
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+			return nil, err
+		}
+		return response(map[string]string{
+			"a": `{"totalCount":"40","results":[{"phrase":"b","count":"10"}],"associations":[{"phrase":"c","count":"900"}]}`,
+			"b": `{"totalCount":"10","results":[{"phrase":"c","count":"5"}],"associations":[]}`,
+		}[q.Phrase]), nil
+	}, false)
+	var topics [2]object
+	for i, include := range []bool{false, true} {
+		out := rawCall(t, srv, "topic_candidates", object{
+			"market": "RU", "seeds": []string{"a"}, "rankings": []string{"popular"}, "max_depth": 2, "include_associations": include,
+		})
+		rows := out["candidates"].([]any)
+		if out["status"] != "ok" || len(rows) != 2 {
+			t.Fatal(include, out)
+		}
+		topics[i] = rows[1].(object)
+		if len(topics[i]["origins"].([]any)) != i+1 {
+			t.Fatal("missing evidence", topics[i])
+		}
+		delete(topics[i], "origins")
+	}
+	if topics[0]["depth"] != 2.0 || !reflect.DeepEqual(topics[0], topics[1]) {
+		t.Fatalf("associations changed a direct topic: %v, %v", topics[0], topics[1])
 	}
 }

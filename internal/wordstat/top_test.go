@@ -59,7 +59,7 @@ func TestTopEvidence(t *testing.T) {
 		t.Fatal(ideas.Items)
 	}
 	c := ideas.Items[0]
-	if c.Phrase != "мобильная связь" || c.Depth != 1 || *c.Count30D != 12 || c.CountKind != model.Results || c.CountReason != model.ConflictingCount || len(c.Origins) != 2 {
+	if c.Phrase != "мобильная связь" || c.Depth != 1 || *c.Count30D != 12 || c.CountKind != model.Results || c.CountReason != "" || len(c.Origins) != 2 {
 		t.Fatal(c)
 	}
 	for i, o := range c.Origins {

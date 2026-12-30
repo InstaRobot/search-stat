@@ -75,13 +75,7 @@ type fileConfig struct {
 
 var country = regexp.MustCompile(`^[A-Z]{2}$`)
 
-// Load validates all runtime settings before the caller opens a listener.
-// Never propagate decoder or filesystem errors containing input values.
-func Load() (*Config, error) {
-	path, useFile := os.LookupEnv(envName)
-	if !useFile {
-		return loadEnvironment()
-	}
+func readFile(path string) (*fileConfig, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New(envName)
 	}
@@ -90,16 +84,50 @@ func Load() (*Config, error) {
 		return nil, errors.New(envName)
 	}
 	defer func() { _ = f.Close() }() // Read-only file, decoding errors are checked below.
-	var raw fileConfig
-	if !decodeJSON(f, &raw) {
+	raw := new(fileConfig)
+	if !decodeJSON(f, raw) {
 		return nil, errors.New(envName)
 	}
+	return raw, nil
+}
 
+func (raw *fileConfig) validListen() bool {
+	host, port, err := net.SplitHostPort(raw.Listen)
+	return err == nil && validHost(host) && validPort(port)
+}
+
+// Listen returns the server's address without reading any key. A key file
+// replaced after the start must not make the running server look unhealthy.
+func Listen() (string, error) {
+	path, useFile := os.LookupEnv(envName)
+	if !useFile {
+		return environmentListen, nil
+	}
+	raw, err := readFile(path)
+	if err != nil {
+		return "", err
+	}
+	if !raw.validListen() {
+		return "", errors.New("listen")
+	}
+	return raw.Listen, nil
+}
+
+// Load validates all runtime settings before the caller opens a listener.
+// Never propagate decoder or filesystem errors containing input values.
+func Load() (*Config, error) {
+	path, useFile := os.LookupEnv(envName)
+	if !useFile {
+		return loadEnvironment()
+	}
+	raw, err := readFile(path)
+	if err != nil {
+		return nil, err
+	}
 	if !validLimits(raw.Limits) {
 		return nil, errors.New("limits")
 	}
-	host, port, err := net.SplitHostPort(raw.Listen)
-	if err != nil || !validHost(host) || !validPort(port) {
+	if !raw.validListen() {
 		return nil, errors.New("listen")
 	}
 	c := &Config{

@@ -380,17 +380,17 @@ func TestMissingSeedCountIsVisible(t *testing.T) {
 }
 
 func TestHistoryResponseLimit(t *testing.T) {
-	t.Run("large", func(t *testing.T) { checkHistoryLimit(t, 50, 1000, "чай") })
-	// Without the SDK's serverInfo this complete result fits, with it the result is 16 bytes over.
-	t.Run("serverInfo", func(t *testing.T) { checkHistoryLimit(t, 44, 970, "go") })
+	t.Run("large", func(t *testing.T) { checkHistoryLimit(t, 100, 469, "чай") })
+	// Without the SDK's serverInfo this complete result fits, with it the result is 2 bytes over.
+	t.Run("serverInfo", func(t *testing.T) { checkHistoryLimit(t, 92, 462, strings.Repeat("g", 17)) })
 }
 
-func checkHistoryLimit(t *testing.T, count, days int, phrase string) {
+func checkHistoryLimit(t *testing.T, count, weeks int, phrase string) {
 	t.Helper()
-	first := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
-	points := make([]string, days)
+	first := time.Date(2018, 1, 1, 0, 0, 0, 0, time.UTC)
+	points := make([]string, weeks)
 	for i := range points {
-		points[i] = fmt.Sprintf(`{"date":%q,"count":"7"}`, first.AddDate(0, 0, i).Format(time.RFC3339))
+		points[i] = fmt.Sprintf(`{"date":%q,"count":"7"}`, first.AddDate(0, 0, 7*i).Format(time.RFC3339))
 	}
 	s := testServer(t, func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/v2/wordstat/dynamics" {
@@ -403,14 +403,14 @@ func checkHistoryLimit(t *testing.T, count, days int, phrase string) {
 		phrases[i] = phrase
 	}
 	const tool = "keyword_metrics"
-	result := rawRPC(t, s, tool, object{"market": "RU", "window": "history", "phrases": phrases, "period": "day", "from": first.Format(time.DateOnly), "to": first.AddDate(0, 0, days-1).Format(time.DateOnly)})
+	result := rawRPC(t, s, tool, object{"market": "RU", "window": "history", "phrases": phrases, "period": "week", "from": first.Format(time.DateOnly), "to": first.AddDate(0, 0, 7*weeks-1).Format(time.DateOnly)})
 	data := checked(t, tool, result)
 	rows := data["rows"].([]any)
 	if len(rows) == 0 || len(rows) >= len(phrases) || data["status"] != "partial" || issueCode(data) != "response_limit" || data["usage"].(object)["dynamics"] != float64(1) {
 		t.Fatalf("rows=%d status=%v issues=%v usage=%v", len(rows), data["status"], data["issues"], data["usage"])
 	}
 	for _, row := range rows {
-		if len(row.(object)["points"].([]any)) != days {
+		if len(row.(object)["points"].([]any)) != weeks {
 			t.Fatal("truncated a history")
 		}
 	}

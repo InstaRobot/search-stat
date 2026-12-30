@@ -1,9 +1,8 @@
 package trends
 
 import (
+	"slices"
 	"testing"
-
-	"github.com/InstaRobot/search-stat/internal/model"
 )
 
 func TestYearAndStopWordsAreNotTopics(t *testing.T) {
@@ -78,12 +77,23 @@ func TestFilterLanguages(t *testing.T) {
 		if got := f.Match(tc.title); (got != "") != tc.match {
 			t.Errorf("%+v matched %q", tc, got)
 		}
-		var warning model.Code
-		if tc.lang == "en" || tc.lang == "" {
-			warning = model.LiteralOnly
-		}
-		if got := f.Warning(); got != warning {
-			t.Errorf("%s warning %q want %q", tc.lang, got, warning)
+	}
+}
+
+func TestLiteralWords(t *testing.T) {
+	for _, tc := range []struct {
+		lang                   string
+		seeds, include, except []string
+		want                   []string
+	}{
+		{"ru", []string{"интернет в Турции 2026"}, []string{"роуминг"}, []string{"вакансии"}, nil},
+		{"ru", []string{"ипотека для Самозанятых", "ИПОТЕКА 2026"}, []string{"ставки по ипотеке"}, []string{"вклад"}, []string{"ставки", "ипотеке", "вклад", "ипотека", "Самозанятых"}},
+		{"sr", []string{"Мобилни internet za čaj"}, nil, nil, []string{"čaj"}},
+		{"en", []string{"5G roaming for 2026"}, nil, nil, []string{"5G", "roaming", "for"}},
+		{"", []string{"интернет в турции"}, nil, nil, []string{"интернет", "турции"}},
+	} {
+		if got := NewFilter(tc.lang, tc.seeds, tc.include, tc.except).Literal(); !slices.Equal(got, tc.want) {
+			t.Errorf("%q %v: %q, want %q", tc.lang, tc.seeds, got, tc.want)
 		}
 	}
 }

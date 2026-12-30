@@ -1,5 +1,24 @@
 # Приёмка search-stat
 
+## Состояние на 30 декабря 2026 года
+
+Это единственная сводка статусов. Разделы ниже описывают отдельные прогоны,
+их выводы относятся к моменту прогона.
+
+| Проверка | RU | RS |
+|---|---|---|
+| Ответы API Wordstat | Да | Да |
+| Точность exact по `totalCount` и сумме по дням | Да | Да |
+| Покрытие страны в Wordstat | Да | Да, частоты малы |
+| Лента Google Trends RSS | Да | Да |
+| Совместный подбор с темой из RSS | Да | Нет, подходящей темы не было |
+| Тариф по счёту Яндекса | Нет | Нет |
+| Сверка с сайтом Wordstat | Нет | Нет |
+| Работа через HTTPS на сервере | Нет | Нет |
+
+Пока в таблице есть «Нет», выпуск закрыт.
+Подробности в [протоколе](#протокол-реальной-проверки-wordstat-и-совместного-подбора-тем).
+
 ## Локальная проверка
 
 Из корня проекта с установленным Go и зависимостями в локальном кэше выполните
@@ -19,7 +38,8 @@ release=blocked
 
 Код выхода 0 означает, что обе проверки на фикстурах прошли.
 При ошибке или пропуске рынка код ненулевой, подробности идут в stderr.
-Точность и покрытие реальных рынков не подтверждены. Выпуск закрыт.
+Скрипт не обращается к реальным источникам, поэтому всегда пишет `live=unverified`
+и `release=blocked`.
 
 ## Итоги локальной проверки 29 декабря 2026 года
 
@@ -163,17 +183,17 @@ digest прошёл проверку файлового режима и пере
 |---|---|---|
 | FR-001 | Version | FormatCheckRejectsUnformattedFile |
 | FR-002 | Load | Invalid, ProviderKeyMustDifferFromAgentKeys |
-| FR-003 | CandidateEvidence | RequestKeys |
+| FR-003 | CandidateEvidence, AssociationsKeepDirectCandidate | RequestKeys |
 | FR-004 | ExactBudget, DialFailurePreservesNextPhraseBudget, NoNetworkWhenNothingAffordable, ServerBudgets, ConcurrentQuota, DailyLimit | UnlimitedMoney |
 | FR-005 | CanceledWhileConnected, SharedLimits, WordstatPacesWritesAfterConnectionSetup, WordstatPacesDelayedWrite | StopWordstatBatch, StopWordstatHistory, SingleAttempt, NetworkFailures, FailureBeforeConnection, StalledTLSHandshake, DisconnectAfterSendKeepsCharge, RSSDisconnectDoesNotReplay |
 | FR-006 | MarketScope, ReleaseMarket | NoGlobalFallback |
 | FR-007 | Expression | ExpressionRestrictions, KeywordHistory |
-| FR-008 | TopEvidence | InvalidTop |
+| FR-008 | TopEvidence, AssociationsKeepDirectTopic | InvalidTop |
 | FR-009 | RollingExact, AC024_1_Clients | ExactNeverReportsBroadRow, SparseWordstat, AC024_1_Clients |
-| FR-010 | MonthlyHistory | MonthlyHistory, HistoryConflict |
+| FR-010 | MonthlyHistory | MonthlyHistory, HistoryConflict, DailyHistoryDepth, UnavailableHistoryIsFree |
 | FR-011 | Distribution | Distribution |
 | FR-012 | SerbianFeed, OptionalTrafficAndZones | FeedFailures, InvalidFeed |
-| FR-013 | FilterPhrases, TravelTrendFilter | FilterPerCall |
+| FR-013 | FilterPhrases, TravelTrendFilter, LiteralWords, EmptyTrendSelection | FilterPerCall |
 | FR-014 | DemandWindows | IndependentBases, WindowLimits |
 | FR-015 | RecurringJuly | LateLaunchIsNotASeason, UnknownSeason, SeasonThresholdAndTie, SeasonThresholdLargeCounts |
 | FR-016 | RankExample, ExtremeGrowthAndEmerging, PossiblyNewIsSeparate, UnknownBaseGrowth | RankExample, EmergingZeroBaseOverMCP, PossiblyNewOverMCP, EmergingRankingAndVolumeOnly |
@@ -181,8 +201,8 @@ digest прошёл проверку файлового режима и пере
 | FR-018 | TopicHistory | TopicsOptionalFeed, BlankTrendFilterBeforeLookup, DuplicateSeedFailureIndex, HistoryCountsDispatchesAndPreservesValidWindow |
 | FR-019 | FreeCapabilities | FreeCapabilities |
 | FR-020 | AccessAfterRestart/revoked, AccessAfterRestart/retained | AccessAfterRestart/foreign |
-| FR-021 | AC024_1_Clients, IntegerLimits, StaticToolList, UnknownMethodKeepsSession | AC024_2_InvalidField, MalformedJSON, ProtocolRejections, MissingParamsKeepsSession, RejectedHTTPRequests, RejectBatchBeforeDispatch, RegionValidationSource, HistoryResponseLimit, TruncatedRankings |
-| FR-022 | Health | ShutdownAndCapacity, ExplicitCancellationStopsPaidCalls, LogAllowlist, PartialDeadline |
+| FR-021 | AC024_1_Clients, IntegerLimits, StaticToolList, UnknownMethodKeepsSession, SchemaExplainsNumbers, ReadOnlyHints | AC024_2_InvalidField, MalformedJSON, ProtocolRejections, MissingParamsKeepsSession, RejectedHTTPRequests, RejectBatchBeforeDispatch, RegionValidationSource, HistoryResponseLimit, TruncatedRankings |
+| FR-022 | Health, HealthcheckCommand, AddressInUse, container-smoke.sh | ShutdownAndCapacity, ExplicitCancellationStopsPaidCalls, LogAllowlist, PartialDeadline |
 | FR-023 | ConcurrentAgents, ConcurrentMCPBudgets | PartialDeadline |
 | FR-024 | AC024_1_Clients, Performance, coverage.sh | AC024_2_Coverage, AC024_2_ResponseShape |
 | FR-025 | container-smoke.sh (author и editor) | container-smoke.sh (missing) |
@@ -279,6 +299,39 @@ Codex проверил `topic_candidates` с ключом Wordstat. Для па�
 В пяти подборках `possibly_new` получили 34 темы. У 21 из них стоит
 `growth_unconfirmed`. Счёт Яндекса не сверялся.
 
+### Глубина истории
+
+30 декабря 2026 года в 16:03 UTC, сборка `2c5b42c`, рынок RU, одна фраза.
+Документация API глубину не называет, поэтому границы проверены запросами.
+Четыре платных обращения, оценка 8 копеек.
+
+| Период | `from` | Ответ Яндекса |
+|---|---|---|
+| Дни | 31 октября 2026 года, 60 дней назад | Отклонён |
+| Недели | 1 января 2018 года | 4 точки из 4 |
+| Недели | 25 декабря 2017 года | Отклонён |
+| Месяцы | 1 января 2018 года | 3 точки из 3 |
+
+Дни с 1 ноября 2026 года приняты в предыдущей проверке того же дня. Теперь сервер
+отклоняет более ранний `from` сам, без отправки.
+
+### Мелкие исправления после третьего ревью
+
+30 декабря 2026 года, рабочее дерево поверх `2c5b42c`. Прошли `make format-check`, `go vet`,
+`go test -race` по всем пакетам, `scripts/container-smoke.sh`, `scripts/release-check.sh`
+и `scripts/coverage.sh` с покрытием 96,7%. Замеры на заглушках: 243 мс и 3,160 с
+при пределах 1 и 5 с.
+
+| Проверка | Наблюдение |
+|---|---|
+| Дни с 31 октября 2026 года, недели с 25 декабря 2017 года, месяцы с 2016 года на живой сборке | Отказ `invalid_argument` с первой доступной датой. Обращений к Яндексу нет |
+| Подбор по фразе «ипотека» с реальной лентой RU | `rss_read` 10, `rss_selected` 0, слово названо в `literal_only`. Оценка 2 копейки |
+| Контейнер с проверкой `["CMD", "/search-stat", "healthcheck"]` | Docker показал состояние `healthy` |
+| Второй запуск на занятом порту | `address_in_use`, код выхода 1 |
+| Фраза в ассоциациях на первом уровне и в прямых результатах на втором, заглушки | Строка темы одинакова в обоих режимах, кроме списка источников |
+
+В Dokploy и Swarm проверка здоровья не запускалась.
+
 Для каждого рынка отдельно выполнить [регламент §14](discovery/2026-12-29-search-stat/12-dev-runbook.md#14-first-deploy-checklist).
 
 - Сверить тариф, права, страну в дереве и ленту RSS. Пустая лента не подтверждает наличие темы.
@@ -287,16 +340,7 @@ Codex проверил `topic_candidates` с ключом Wordstat. Для па�
 - Для topic_candidates включить RSS, задать глубину 1, бюджет 6 коп. и предел в три платных обращения. Проверить происхождение, охват, раздельные показатели и причину остановки.
 
 По расчёту регламента без повторов предел составляет 23 коп. на страну и 46 коп. на обе страны.
-
-| Подтверждение | RU | RS |
-|---|---|---|
-| API | Да | Да |
-| Тариф по счёту Яндекса | Нет | Нет |
-| Точность exact по `totalCount` и сумме по дням | Да | Да |
-| Сверка с сайтом Wordstat | Нет | Нет |
-| Лента Google Trends RSS отдельно | Да | Да |
-| Покрытие страны в Wordstat | Да | Да, частоты малы |
-| Совместный подбор с темой из RSS | Да | Нет, подходящей темы не было |
+Результаты отмечать в [таблице состояния](#состояние-на-30-декабря-2026-года).
 
 До допуска также подтвердить оба профиля MCP через реальный HTTPS, отзыв ключа,
 недоступность служебных маршрутов извне и отсутствие секретов в журналах.

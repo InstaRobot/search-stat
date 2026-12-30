@@ -5,6 +5,10 @@
     {
       "name": "search_capabilities",
       "description": "Проверить по стране доступность источников и фильтров. Дерево регионов не подтверждает наличие частотности. Платных вызовов нет.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -106,7 +110,8 @@
                   ]
                 },
                 "retryable": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true — сбой похож на временный. Это не разрешение на повтор: он может стоить денег ещё раз. При cost_uncertain неизвестно, списаны ли деньги за прошлую попытку."
                 },
                 "message": {
                   "type": "string",
@@ -168,7 +173,8 @@
                 "const": "RUB"
               },
               "uncertain": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "true — неизвестно, списал ли поставщик деньги за часть отправок. В estimated_kopecks они учтены. Перед повтором сверьте списание."
               },
               "remaining_kopecks": {
                 "anyOf": [
@@ -195,7 +201,8 @@
               "uncertain",
               "remaining_kopecks"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Отправки и оценка расхода сервером за этот вызов. Фактическое списание видно только в кабинете поставщика."
           },
           "capabilities": {
             "type": "array",
@@ -477,7 +484,8 @@
                   ]
                 },
                 "retryable": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true — сбой похож на временный. Это не разрешение на повтор: он может стоить денег ещё раз. При cost_uncertain неизвестно, списаны ли деньги за прошлую попытку."
                 },
                 "message": {
                   "type": "string",
@@ -539,7 +547,8 @@
                 "const": "RUB"
               },
               "uncertain": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "true — неизвестно, списал ли поставщик деньги за часть отправок. В estimated_kopecks они учтены. Перед повтором сверьте списание."
               },
               "remaining_kopecks": {
                 "anyOf": [
@@ -566,7 +575,8 @@
               "uncertain",
               "remaining_kopecks"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Отправки и оценка расхода сервером за этот вызов. Фактическое списание видно только в кабинете поставщика."
           },
           "source": {
             "const": "yandex_wordstat"
@@ -666,7 +676,8 @@
                 "count_30d": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "Широкая частота за 30 дней при любом match. Точную даёт keyword_metrics."
                 }
               },
               "required": [
@@ -811,7 +822,7 @@
               "week",
               "month"
             ],
-            "description": "Только полные периоды. Недели с понедельника по воскресенье. Доступная глубина зависит от Wordstat. Для больших диапазонов начните с одной фразы. Предел 10 000 точек на фразу и 20 000 суммарно до последней новой фразы включительно."
+            "description": "Только полные периоды. Недели с понедельника по воскресенье. Дни доступны за последние 60 дней, недели и месяцы — с 2018-01-01. Запрос с более ранним from сервер отклонит без отправки и расхода. Для больших диапазонов начните с одной фразы. Предел 20 000 точек суммарно до последней новой фразы включительно."
           },
           "from": {
             "type": "string",
@@ -942,7 +953,8 @@
                   ]
                 },
                 "retryable": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true — сбой похож на временный. Это не разрешение на повтор: он может стоить денег ещё раз. При cost_uncertain неизвестно, списаны ли деньги за прошлую попытку."
                 },
                 "message": {
                   "type": "string",
@@ -1004,7 +1016,8 @@
                 "const": "RUB"
               },
               "uncertain": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "true — неизвестно, списал ли поставщик деньги за часть отправок. В estimated_kopecks они учтены. Перед повтором сверьте списание."
               },
               "remaining_kopecks": {
                 "anyOf": [
@@ -1031,7 +1044,8 @@
               "uncertain",
               "remaining_kopecks"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Отправки и оценка расхода сервером за этот вызов. Фактическое списание видно только в кабинете поставщика."
           },
           "source": {
             "const": "yandex_wordstat"
@@ -1090,7 +1104,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Число запросов за 30 дней для выражения из expression. null — Wordstat не передал число или запрошена история. Это не ноль."
                 },
                 "points": {
                   "type": "array",
@@ -1422,7 +1437,8 @@
                   ]
                 },
                 "retryable": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true — сбой похож на временный. Это не разрешение на повтор: он может стоить денег ещё раз. При cost_uncertain неизвестно, списаны ли деньги за прошлую попытку."
                 },
                 "message": {
                   "type": "string",
@@ -1484,7 +1500,8 @@
                 "const": "RUB"
               },
               "uncertain": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "true — неизвестно, списал ли поставщик деньги за часть отправок. В estimated_kopecks они учтены. Перед повтором сверьте списание."
               },
               "remaining_kopecks": {
                 "anyOf": [
@@ -1511,7 +1528,8 @@
               "uncertain",
               "remaining_kopecks"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Отправки и оценка расхода сервером за этот вызов. Фактическое списание видно только в кабинете поставщика."
           },
           "source": {
             "const": "yandex_wordstat"
@@ -1561,7 +1579,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Число запросов в регионе за 30 дней с учётом match. null — число неизвестно, это не ноль."
                 },
                 "share": {
                   "anyOf": [
@@ -1673,6 +1692,10 @@
     {
       "name": "google_trending_now",
       "description": "Прочитать текущие темы Google Trends по стране. Отметка примерного трафика не измеряет месячную частотность фразы. Нет обращений к Яндексу.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": false
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1764,7 +1787,8 @@
                   ]
                 },
                 "retryable": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true — сбой похож на временный. Это не разрешение на повтор: он может стоить денег ещё раз. При cost_uncertain неизвестно, списаны ли деньги за прошлую попытку."
                 },
                 "message": {
                   "type": "string",
@@ -1826,7 +1850,8 @@
                 "const": "RUB"
               },
               "uncertain": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "true — неизвестно, списал ли поставщик деньги за часть отправок. В estimated_kopecks они учтены. Перед повтором сверьте списание."
               },
               "remaining_kopecks": {
                 "anyOf": [
@@ -1853,7 +1878,8 @@
               "uncertain",
               "remaining_kopecks"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Отправки и оценка расхода сервером за этот вызов. Фактическое списание видно только в кабинете поставщика."
           },
           "source": {
             "const": "google_trends_rss"
@@ -2044,7 +2070,7 @@
               "language"
             ],
             "additionalProperties": false,
-            "description": "Для RSS. Словари ru и sr ограничены, незнакомые слова сравниваются целиком. Для sr учитываются оба алфавита и написания без диакритики. Остальные языки используют literal_only. Исключение сильнее включения. Заголовки с операторами Wordstat пропускаются. Числа из исходных фраз без других совпадений игнорируются. Число можно указать в include."
+            "description": "Для RSS. Словари ru и sr ограничены. Незнакомые слова сравниваются целиком и перечисляются в issues с кодом literal_only. Другие их формы можно добавить в include и exclude. Для sr учитываются оба алфавита и написания без диакритики. Для остальных языков словаря нет. Исключение сильнее включения. Заголовки с операторами Wordstat пропускаются. Числа из исходных фраз без других совпадений игнорируются. Число можно указать в include."
           },
           "rankings": {
             "type": "array",
@@ -2257,7 +2283,8 @@
                   ]
                 },
                 "retryable": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true — сбой похож на временный. Это не разрешение на повтор: он может стоить денег ещё раз. При cost_uncertain неизвестно, списаны ли деньги за прошлую попытку."
                 },
                 "message": {
                   "type": "string",
@@ -2319,7 +2346,8 @@
                 "const": "RUB"
               },
               "uncertain": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "true — неизвестно, списал ли поставщик деньги за часть отправок. В estimated_kopecks они учтены. Перед повтором сверьте списание."
               },
               "remaining_kopecks": {
                 "anyOf": [
@@ -2346,7 +2374,8 @@
               "uncertain",
               "remaining_kopecks"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Отправки и оценка расхода сервером за этот вызов. Фактическое списание видно только в кабинете поставщика."
           },
           "source": {
             "const": "yandex_wordstat"
@@ -2528,7 +2557,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Широкая частота за 30 дней: запросы со всеми словами фразы. Не складывайте значения разных тем. null — число неизвестно."
                 },
                 "changes": {
                   "anyOf": [
@@ -2659,7 +2689,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Месяц подтверждённого сезонного пика, от 1 до 12. null — пик не подтверждён или данных не хватает."
                 },
                 "season_index": {
                   "anyOf": [
@@ -2670,7 +2701,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Максимальное за 12 месяцев меньшее из двух отношений спроса к среднему своего года. Пик при индексе от 1,5, если он сохраняется после вычета общего роста или спада между годами. Требуются 24 месяца и от 60 запросов за каждый год."
+                  "description": "Максимальное за 12 месяцев меньшее из двух отношений спроса к среднему своего года. Индекс от 1,5 сам по себе не означает сезон: у ровного роста он тоже бывает выше. Пик подтверждён, только если заполнен peak_month. Требуются 24 месяца и от 60 запросов за каждый год."
                 },
                 "score": {
                   "anyOf": [
@@ -2681,7 +2712,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Балл overall от 0 до 100 внутри подборки. Логарифм объёма и рост с поправкой на малую базу и сезонность."
+                  "description": "Балл overall от 0 до 100. Сравнивайте только внутри одной группы: rankings, trend_rankings или association_rankings. Логарифм объёма и рост с поправкой на малую базу и сезонность."
                 },
                 "reasons": {
                   "type": "array",
@@ -2790,36 +2821,49 @@
           },
           "coverage": {
             "type": "object",
+            "description": "Охват подборки. Пока unverified больше нуля, пустой рейтинг не исключает растущих тем. При response_limit поля admitted, history_complete и unverified относятся к выданным строкам.",
             "properties": {
               "found": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Уникальные фразы с известной частотой, найденные в Wordstat."
               },
               "admitted": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Сколько из них принято в candidates."
               },
               "history_attempted": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Сколько запросов истории отправлено."
               },
               "history_complete": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "У скольких кандидатов история получена полностью."
               },
               "unverified": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Кандидаты без полной истории. Их рост и сезонность могут быть не проверены."
+              },
+              "rss_read": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Сколько тем прочитано из ленты Google Trends. 0 — лента пуста, недоступна или не запрашивалась. Если темы прочитаны, а rss_selected равен 0, ни одна не подошла. Слова без известных форм перечислены в issues с кодом literal_only."
               },
               "rss_selected": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Сколько тем ленты подошло под фильтр. Найденное по ним лежит в trend_rankings."
               }
             },
             "required": [
@@ -2828,6 +2872,7 @@
               "history_attempted",
               "history_complete",
               "unverified",
+              "rss_read",
               "rss_selected"
             ],
             "additionalProperties": false

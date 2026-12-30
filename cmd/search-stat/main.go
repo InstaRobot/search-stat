@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -22,19 +24,58 @@ import (
 
 func main() {
 	log.SetOutput(io.Discard)
+	os.Exit(run(os.Args[1:], os.Stderr))
+}
+
+// run returns the exit code. It reports only fixed codes and field names.
+func run(args []string, stderr io.Writer) int {
+	fail := func(status string) int {
+		_, _ = io.WriteString(stderr, `{"status":"`+status+"\"}\n")
+		return 1
+	}
+	if len(args) == 1 && args[0] == "healthcheck" {
+		if !healthy() {
+			return fail("unhealthy")
+		}
+		return 0
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.Load()
 	if err != nil {
 		// Load returns only fixed field names, never a value or path.
-		_ = json.NewEncoder(os.Stderr).Encode(map[string]string{"status": "invalid_config", "field": err.Error()})
-		os.Exit(1)
+		_ = json.NewEncoder(stderr).Encode(map[string]string{"status": "invalid_config", "field": err.Error()})
+		return 1
 	}
-	s := newServer(ctx, cfg, provider.NewClient(cfg.Wordstat.Key), os.Stderr)
-	if serve(ctx, s) != nil {
-		_, _ = os.Stderr.WriteString("{\"status\":\"server_error\"}\n")
-		os.Exit(1)
+	s := newServer(ctx, cfg, provider.NewClient(cfg.Wordstat.Key), stderr)
+	switch err := serve(ctx, s); {
+	case errors.Is(err, syscall.EADDRINUSE):
+		return fail("address_in_use")
+	case err != nil:
+		return fail("server_error")
 	}
+	return 0
+}
+
+// healthy asks the running server whether it accepts calls. The scratch image
+// has no shell or curl, so an orchestrator runs this binary a second time.
+func healthy() bool {
+	addr, err := config.Listen()
+	if err != nil {
+		return false
+	}
+	client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{
+		// Dialing a wildcard address reaches the local system.
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, network, addr)
+		},
+	}}
+	resp, err := client.Get("http://localhost/ready")
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 func serve(ctx context.Context, s *http.Server) error {

@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const environmentListen = "0.0.0.0:8080"
+
 // Environment mode is for a single agent. Never mix file and environment
 // credentials or include their values in startup errors.
 func loadEnvironment() (*Config, error) {
@@ -15,7 +17,7 @@ func loadEnvironment() (*Config, error) {
 		return nil, errors.New("MCP_AUTH_TOKEN")
 	}
 	c := &Config{
-		Listen:         "0.0.0.0:8080",
+		Listen:         environmentListen,
 		Agents:         []AccessKey{{ID: "default", Key: token}},
 		AllowedOrigins: make(map[string]bool),
 	}

@@ -3,6 +3,7 @@ package wordstat
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,7 +23,12 @@ func TestHistoryBounds(t *testing.T) {
 		{"day", "2026-12-29", "2026-12-29", false},
 		{"day", "2026-02-29", "2026-03-01", false},
 		{"day", "2026-01-02", "2026-01-01", false},
-		{"day", "1900-01-01", "2026-01-01", false},
+		{"day", "2026-10-31", "2026-11-30", true}, // Midnight UTC, historyNow is 23:30 a day earlier.
+		{"day", "2026-10-30", "2026-11-30", false},
+		{"week", "2018-01-01", "2018-01-07", true},
+		{"week", "2017-12-25", "2018-01-07", false},
+		{"month", "2018-01-01", "2026-11-30", true},
+		{"month", "2017-12-01", "2018-01-31", false},
 		{"week", "2026-12-21", "2026-12-27", true},
 		{"week", "2026-12-22", "2026-12-27", false},
 		{"week", "2026-12-21", "2026-12-26", false},
@@ -89,6 +95,30 @@ func TestBadHistory(t *testing.T) {
 	for _, raw := range []string{`{"error":"failed"}`, `{"results":null}`, `{"results":[{"date":"2026-12-15T00:00:00Z","count":"1"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"-1"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"1","share":"NaN"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"1","share":101}]}`} {
 		if _, f := parseDynamics([]byte(raw), span); f == nil || f.Code != model.InvalidProviderData {
 			t.Error(raw)
+		}
+	}
+}
+
+// Checked against the API on 2026-12-30 at 16:03 UTC: it rejected daily
+// history from 2026-10-31 and accepted it from 2026-11-01.
+func TestDailyHistoryDepth(t *testing.T) {
+	now := time.Date(2026, 12, 30, 16, 3, 0, 0, time.UTC)
+	if _, issue := NewHistoryRange("day", "2026-11-01", "2026-11-05", now); issue != nil {
+		t.Error(issue)
+	}
+	for _, tc := range []struct{ period, from, want string }{
+		{"day", "2026-10-31", "2026-11-01"},
+		{"week", "2017-12-25", "2018-01-01"},
+		{"month", "2010-01-01", "2018-01-01"},
+	} {
+		_, issue := NewHistoryRange(tc.period, tc.from, "2018-12-31", now)
+		if tc.period == "day" {
+			_, issue = NewHistoryRange(tc.period, tc.from, "2026-11-05", now)
+		} else if tc.period == "week" {
+			_, issue = NewHistoryRange(tc.period, tc.from, "2018-01-07", now)
+		}
+		if issue == nil || issue.Code != model.InvalidArgument || !strings.Contains(issue.Message, tc.want) {
+			t.Errorf("%+v: %v", tc, issue)
 		}
 	}
 }

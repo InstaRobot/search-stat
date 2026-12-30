@@ -2,6 +2,7 @@
 package model
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -174,13 +175,22 @@ func (c *Candidate) addOrigin(o Origin) {
 	if o.Count == nil || (o.Kind != Results && o.Kind != Associations) {
 		return
 	}
-	if c.Count30D != nil && *o.Count != *c.Count30D {
+	// Prefer results over associations. Only counts within one category can
+	// contradict each other, then keep the larger.
+	switch {
+	case c.Count30D == nil, o.Kind == Results && c.CountKind != Results:
+		c.Count30D, c.CountKind, c.CountReason = o.Count, o.Kind, ""
+	case o.Kind == c.CountKind && *o.Count != *c.Count30D:
 		c.CountReason = ConflictingCount
+		if *o.Count > *c.Count30D {
+			c.Count30D = o.Count
+		}
 	}
-	// Prefer results over associations, then the larger count within a category.
-	if c.Count30D == nil || (o.Kind == Results && c.CountKind != Results) || (o.Kind == c.CountKind && *o.Count > *c.Count30D) {
-		c.Count30D, c.CountKind = o.Count, o.Kind
-	}
+}
+
+// direct reports whether the phrase is known other than as an association.
+func (c *Candidate) direct() bool {
+	return slices.ContainsFunc(c.Origins, func(o Origin) bool { return o.Kind != Associations })
 }
 
 // Candidates preserves first discovery order within a single call.
@@ -200,7 +210,12 @@ func (cs *Candidates) Add(s Scope, phrase string, depth int, origin Origin) *Can
 		cs.Items = append(cs.Items, c)
 		cs.byKey[key] = c
 	}
-	c.Depth = min(c.Depth, depth)
+	// Depth follows the direct path. An association can be closer to the seed.
+	if was, now := c.direct(), origin.Kind != Associations; now && !was {
+		c.Depth = depth
+	} else if now == was {
+		c.Depth = min(c.Depth, depth)
+	}
 	c.addOrigin(origin)
 	return c
 }

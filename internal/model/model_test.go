@@ -80,3 +80,34 @@ func TestNullableFields(t *testing.T) {
 		t.Fatalf("%s %v", b, err)
 	}
 }
+
+// Associations are a separate Wordstat group. They add evidence to a direct
+// result without changing its depth or disputing its count.
+func TestAssociationsKeepDirectCandidate(t *testing.T) {
+	type step struct {
+		kind  OriginKind
+		depth int
+		count int64
+	}
+	for name, tc := range map[string]struct {
+		steps  []step
+		depth  int
+		count  int64
+		reason Code
+	}{
+		"association first":     {[]step{{Associations, 1, 900}, {Results, 2, 5}}, 2, 5, ""},
+		"association last":      {[]step{{Results, 2, 5}, {Associations, 1, 900}}, 2, 5, ""},
+		"disputed associations": {[]step{{Associations, 1, 900}, {Associations, 1, 800}, {Results, 2, 5}}, 2, 5, ""},
+		"only associations":     {[]step{{Associations, 2, 800}, {Associations, 1, 900}}, 1, 900, ConflictingCount},
+		"disputed results":      {[]step{{Results, 2, 5}, {Associations, 1, 900}, {Results, 1, 7}}, 1, 7, ConflictingCount},
+	} {
+		var set Candidates
+		var c *Candidate
+		for i, s := range tc.steps {
+			c = set.Add(Scope{}, "тема", s.depth, Origin{Kind: s.kind, Parent: new(string(rune('a' + i))), Count: new(s.count)})
+		}
+		if c.Depth != tc.depth || *c.Count30D != tc.count || c.CountReason != tc.reason || len(c.Origins) != len(tc.steps) {
+			t.Errorf("%s: depth %d, count %d, reason %q, %d origins", name, c.Depth, *c.Count30D, c.CountReason, len(c.Origins))
+		}
+	}
+}

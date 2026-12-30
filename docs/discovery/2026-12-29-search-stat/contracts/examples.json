@@ -417,6 +417,7 @@
           "history_attempted": 2,
           "history_complete": 2,
           "unverified": 0,
+          "rss_read": 0,
           "rss_selected": 0
         },
         "stop_reasons": [
@@ -599,6 +600,7 @@
           "history_attempted": 2,
           "history_complete": 2,
           "unverified": 0,
+          "rss_read": 0,
           "rss_selected": 0
         },
         "stop_reasons": [
@@ -1234,6 +1236,7 @@
           "history_attempted": 2,
           "history_complete": 2,
           "unverified": 0,
+          "rss_read": 1,
           "rss_selected": 1
         },
         "stop_reasons": [

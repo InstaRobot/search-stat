@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
@@ -64,25 +65,54 @@ func TestBatchResetAndCachedResults(t *testing.T) {
 		t.Fatal(m.Result)
 	}
 }
+
+// The longest weekly history has 469 periods, so 43 phrases exceed the limit.
+func longHistory(match string, phrases []string) MetricsInput {
+	return MetricsInput{Match: match, Phrases: phrases, Market: "RU", Window: "history", From: "2018-01-01", To: "2026-12-27", Period: "week"}
+}
+
 func TestHistorySizeRespectsRawSpacingAndLongPrefixes(t *testing.T) {
 	s := metricsFixture(t)
-	for _, phrases := range [][]string{{"a b", "a  b", "a   b"}, {"a", "a", "b"}} {
-		got := s.KeywordMetrics(t.Context(), budget.New(nil, 100), MetricsInput{Match: "raw", Phrases: phrases, Market: "RU", Window: "history", From: "2000-01-01", To: "2025-12-31", Period: "day"})
+	var spacing, prefix []string
+	for i := range 43 {
+		spacing = append(spacing, "a"+strings.Repeat(" ", i+1)+"b")
+		prefix = append(prefix, "a")
+	}
+	for _, phrases := range [][]string{spacing, append(prefix[1:], "b")} {
+		got := s.KeywordMetrics(t.Context(), budget.New(nil, 100), longHistory("raw", phrases))
 		if got.Status != model.Error || got.Usage.PaidCalls != 0 || got.Issues[0].Code != model.ResponseLimit {
 			t.Error(phrases, got.Usage)
 		}
+	}
+	if got := s.KeywordMetrics(t.Context(), budget.New(nil, 100), longHistory("broad", spacing)); got.Usage.PaidCalls != 1 {
+		t.Error("one broad phrase should fit", got.Usage)
 	}
 }
 
 func TestHistorySizeBeforeSpending(t *testing.T) {
 	s := metricsFixture(t)
-	phrases := make([]string, 20)
+	phrases := make([]string, 50)
 	for i := range phrases {
 		phrases[i] = fmt.Sprint("чай ", i)
 	}
-	m := s.KeywordMetrics(t.Context(), budget.New(nil, 100), MetricsInput{Phrases: phrases, Market: "RU", Window: "history", From: "2000-01-01", To: "2025-12-31", Period: "day"})
+	m := s.KeywordMetrics(t.Context(), budget.New(nil, 100), longHistory("broad", phrases))
 	if m.Status != model.Error || len(m.Issues) != 1 || m.Issues[0].Code != model.ResponseLimit || m.Usage.PaidCalls+m.Usage.Tree != 0 {
 		t.Fatal(m.Status, m.Usage)
+	}
+}
+
+func TestUnavailableHistoryIsFree(t *testing.T) {
+	s := metricsFixture(t)
+	for _, in := range []MetricsInput{
+		{Period: "day", From: "2026-06-01", To: "2026-08-31"},
+		{Period: "week", From: "2017-12-25", To: "2018-01-07"},
+		{Period: "month", From: "2016-01-01", To: "2018-06-30"},
+	} {
+		in.Market, in.Window, in.Phrases = "RU", "history", []string{"чай"}
+		got := s.KeywordMetrics(t.Context(), budget.New(nil, 100), in)
+		if got.Status != model.Error || len(got.Issues) != 1 || got.Issues[0].Code != model.InvalidArgument || got.Usage.PaidCalls+got.Usage.Tree != 0 || got.Usage.Uncertain {
+			t.Errorf("%s: %+v", in.Period, got.Result)
+		}
 	}
 }
 

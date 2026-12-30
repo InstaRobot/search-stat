@@ -75,7 +75,7 @@ func encodeResult(out toolOutput, limit int) (json.RawMessage, model.Status, err
 				if associations != nil {
 					r.AssociationRankings = retainedRankings(associations, rows)
 				}
-				// Found, RSSSelected and HistoryAttempted describe work done.
+				// Found, HistoryAttempted and the RSS counts describe work done.
 				// Count complete and unverified candidates in the visible rows.
 				r.Coverage.Admitted = len(rows)
 				r.Coverage.HistoryComplete = 0
