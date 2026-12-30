@@ -63,7 +63,7 @@ type client interface {
 }
 
 func newServer(ctx context.Context, cfg *config.Config, c client, logs io.Writer) *http.Server {
-	tools := mcpserver.New(cfg, service.TopicsService{
+	tools := mcpserver.NewWithShutdown(ctx, cfg, service.TopicsService{
 		MetricsService: service.MetricsService{Client: c, Config: cfg.Wordstat, Now: time.Now},
 		RSS:            c, FeedConfig: cfg.GoogleTrendsRSS,
 	})
@@ -83,8 +83,6 @@ func newServer(ctx context.Context, cfg *config.Config, c client, logs io.Writer
 		}
 		call, cancel := context.WithTimeout(r.Context(), time.Minute)
 		defer cancel()
-		stop := context.AfterFunc(ctx, cancel)
-		defer stop()
 		tools.ServeHTTP(w, r.WithContext(call))
 	})))
 	return &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 65 * time.Second, IdleTimeout: 90 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}

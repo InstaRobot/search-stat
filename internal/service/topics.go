@@ -172,9 +172,12 @@ func (s TopicsService) seeds(ctx context.Context, l *budget.Ledger, in TopicsInp
 	return seeds, origins
 }
 
-func batchStop(code model.Code) model.Code {
+func batchStop(call *wordstat.Call, code model.Code) model.Code {
+	if call.RepeatedFailures() {
+		return code
+	}
 	switch code {
-	case model.CallLimit, model.BudgetExhausted, model.Deadline, model.ProviderDenied, model.RateLimited, model.ProviderRejected, model.UnsupportedMarket, model.NotConfigured:
+	case model.InternalError, model.CallLimit, model.BudgetExhausted, model.Deadline, model.ProviderDenied, model.RateLimited, model.ProviderRejected, model.UnsupportedMarket, model.NotConfigured:
 		return code
 	}
 	return ""
@@ -231,7 +234,7 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 				issue.Index = nil
 			}
 			out.Issues = append(out.Issues, issue)
-			return nil, batchStop(fail.Code)
+			return nil, batchStop(call, fail.Code)
 		}
 		if top.MissingRows {
 			out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.MissingCount))
@@ -244,7 +247,7 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		h, fail := call.GetDynamics(row.Phrase, "broad", o.Scope.Device, span)
 		if fail != nil {
 			row.History, row.HistoryReason = model.Failed, fail.Code
-			return l.Usage().Dynamics > before, batchStop(fail.Code)
+			return l.Usage().Dynamics > before, batchStop(call, fail.Code)
 		}
 		row.Changes = windows.Compare(h.Points)
 		row.Season = windows.Season(h.Points)

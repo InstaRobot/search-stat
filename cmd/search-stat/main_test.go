@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func (f *fake) RSS(context.Context, *budget.Ledger, string) ([]byte, *provider.F
 	panic("unexpected RSS")
 }
 
-func setup(ctx context.Context, f *fake, buf *bytes.Buffer) *http.Server {
+func setup(ctx context.Context, f client, buf *bytes.Buffer) *http.Server {
 	cfg := &config.Config{Agents: []config.AccessKey{{ID: "a", Key: "private-key"}}}
 	cfg.Wordstat.Enabled = true
 	cfg.Wordstat.Markets = map[string]config.Region{"RU": {ID: "1", Label: "Russia"}}
@@ -41,6 +42,9 @@ func request(h http.Handler, body string) int {
 	return requestBody(h, strings.NewReader(body))
 }
 func requestBody(h http.Handler, body io.Reader) int {
+	return recorded(h, body).Code
+}
+func recorded(h http.Handler, body io.Reader) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("POST", "/mcp", body)
 	r.Header.Set("Authorization", "Bearer private-key")
 	r.Header.Set("Content-Type", "application/json")
@@ -48,11 +52,58 @@ func requestBody(h http.Handler, body io.Reader) int {
 	r.Header.Set("MCP-Protocol-Version", "2025-11-25")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	return w.Code
+	return w
 }
 
 const ideas = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"keyword_ideas","arguments":{"market":"RU","seeds":["private-phrase","other"]}}}`
 
+type stoppingClient struct {
+	*fake
+	t *testing.T
+}
+
+func (f stoppingClient) Wordstat(ctx context.Context, l *budget.Ledger, m budget.Method, _ []byte) ([]byte, *provider.Failure) {
+	if m == budget.Tree {
+		return []byte(`{"regions":[{"id":"1","label":"Russia"}]}`), nil
+	}
+	r, _ := l.Reserve(m)
+	r.Send()
+	r.Settle(budget.Charged)
+	if limit, ok := ctx.Deadline(); !ok || time.Until(limit) > 50*time.Second {
+		f.t.Error("provider deadline must be at most 50 seconds")
+	}
+	if f.calls.Add(1) == 1 {
+		return []byte(`{"results":[{"phrase":"saved","count":"9"}]}`), nil
+	}
+	close(f.started)
+	<-ctx.Done()
+	return nil, &provider.Failure{Code: "deadline"}
+}
+
+func TestShutdownDeliversUsage(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f := stoppingClient{t: t, fake: &fake{started: make(chan struct{})}}
+	var log bytes.Buffer
+	h := setup(ctx, f, &log).Handler
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- recorded(h, strings.NewReader(ideas)) }()
+	select {
+	case <-f.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("second call not started")
+	}
+	cancel()
+	select {
+	case w := <-done:
+		b := w.Body.String()
+		if w.Code != 200 || !json.Valid(w.Body.Bytes()) || !strings.Contains(b, `"status":"partial"`) || !strings.Contains(b, `"paid_calls":2`) || !strings.Contains(b, `"phrase":"saved"`) || f.calls.Load() != 2 || !strings.Contains(log.String(), `"estimated_kopecks":4`) || !strings.Contains(log.String(), `"agent_index":1`) {
+			t.Fatal(w.Code, b, log.String(), f.calls.Load())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("shutdown blocked")
+	}
+}
 func TestHealth(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

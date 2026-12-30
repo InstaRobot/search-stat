@@ -53,7 +53,7 @@ func (c *topicClient) Wordstat(ctx context.Context, l *budget.Ledger, m budget.M
 		b, _ := json.Marshal(map[string]any{"results": rows, "totalCount": "500", "associations": []string{}})
 		return b, nil
 	}
-	if l.Usage().Dynamics <= 3 {
+	if n := l.Usage().Dynamics; n <= 2 || n == 4 {
 		return nil, &provider.Failure{Code: model.ProviderTimeout}
 	}
 	for i := 0; i < 24; i++ {
@@ -89,10 +89,10 @@ func TestTopicHistory(t *testing.T) {
 		t.Fatal(got.Rankings)
 	}
 	for i, row := range got.Candidates {
-		if i < 3 && (row.History != model.Failed || !slices.Contains(row.Reasons, string(model.ProviderTimeout))) {
+		if (i < 2 || i == 3) && (row.History != model.Failed || !slices.Contains(row.Reasons, string(model.ProviderTimeout))) {
 			t.Fatal(row)
 		}
-		if i >= 3 && row.History != model.Ready {
+		if (i == 2 || i >= 4) && row.History != model.Ready {
 			t.Fatal(row)
 		}
 	}

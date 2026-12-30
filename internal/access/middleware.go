@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/InstaRobot/search-stat/internal/config"
+	"github.com/InstaRobot/search-stat/internal/ops"
 )
 
 type agentKey struct{}
@@ -30,6 +31,12 @@ func Middleware(cfg *config.Config, next http.Handler) http.Handler {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
+		}
+		for i, a := range cfg.Agents {
+			if a.ID == id {
+				ops.Agent(r.Context(), i+1)
+				break
+			}
 		}
 		req := r.WithContext(context.WithValue(r.Context(), agentKey{}, id))
 		req.Header = r.Header.Clone()

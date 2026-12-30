@@ -53,7 +53,8 @@ func (c *Call) GetTop(phrase, match, device string, limit int) (*Top, *provider.
 	// The verified market is fixed for the lifetime of c.
 	scope := model.Scope{Device: device, Match: match, Period: "rolling_30d"}
 	key := model.RequestKey{CandidateKey: scope.Key(phrase), Method: "topRequests", NumPhrases: limit}
-	lookup := sync.OnceValues(func() (*Top, *provider.Failure) {
+	lookup := sync.OnceValues(func() (result *Top, fail *provider.Failure) {
+		defer func() { c.observe(fail) }()
 		data, fail := c.Request(budget.Top, map[string]any{
 			"phrase": expr, "numPhrases": strconv.Itoa(limit), "devices": []string{"DEVICE_" + strings.ToUpper(device)},
 		})

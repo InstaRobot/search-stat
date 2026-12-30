@@ -209,7 +209,7 @@ func TestSingleAttempt(t *testing.T) {
 		code   model.Code
 		free   bool
 	}{
-		{429, model.RateLimited, false}, {307, model.ProviderRejected, false}, {401, model.ProviderDenied, true}, {403, model.ProviderDenied, true}, {500, model.ProviderUnavailable, true}, {503, model.ProviderUnavailable, false}, {0, model.ProviderTimeout, false},
+		{429, model.RateLimited, false}, {307, model.ProviderRejected, false}, {401, model.ProviderDenied, true}, {403, model.ProviderDenied, true}, {500, model.ProviderUnavailable, true}, {503, model.ProviderUnavailable, false}, {408, model.ProviderTimeout, false}, {504, model.ProviderTimeout, false}, {0, model.ProviderTimeout, false},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			c := NewClient("demo")

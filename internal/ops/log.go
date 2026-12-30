@@ -16,22 +16,36 @@ import (
 
 type eventKey struct{}
 type event struct {
-	RequestID    string       `json:"request_id"`
-	Tool         string       `json:"tool,omitempty"`
-	Status       model.Status `json:"status,omitempty"`
-	HTTP         int          `json:"http_status"`
-	Bytes        int          `json:"bytes"`
-	Duration     int64        `json:"duration_ms"`
-	Wait         int64        `json:"queue_us"`
-	Top          int          `json:"top"`
-	Dynamics     int          `json:"dynamics"`
-	Distribution int          `json:"distribution"`
-	Tree         int          `json:"tree"`
-	RSS          int          `json:"rss"`
+	AgentIndex       int          `json:"agent_index,omitempty"`
+	PaidCalls        int          `json:"paid_calls"`
+	EstimatedKopecks int64        `json:"estimated_kopecks"`
+	Uncertain        bool         `json:"uncertain"`
+	DeliveryFailed   bool         `json:"delivery_failed,omitempty"`
+	RequestID        string       `json:"request_id"`
+	Tool             string       `json:"tool,omitempty"`
+	Status           model.Status `json:"status,omitempty"`
+	HTTP             int          `json:"http_status"`
+	Bytes            int          `json:"bytes"`
+	Duration         int64        `json:"duration_ms"`
+	Wait             int64        `json:"queue_us"`
+	Top              int          `json:"top"`
+	Dynamics         int          `json:"dynamics"`
+	Distribution     int          `json:"distribution"`
+	Tree             int          `json:"tree"`
+	RSS              int          `json:"rss"`
 }
 type trace struct {
 	sync.Mutex
 	event
+}
+
+// Identify the configured principal by position, never by key or free text.
+func Agent(ctx context.Context, index int) {
+	if t, ok := ctx.Value(eventKey{}).(*trace); ok {
+		t.Lock()
+		t.AgentIndex = index
+		t.Unlock()
+	}
 }
 
 func Record(ctx context.Context, tool string, status model.Status, u budget.Usage) {
@@ -49,6 +63,7 @@ func Record(ctx context.Context, tool string, status model.Status, u budget.Usag
 	case model.OK, model.Partial, model.Error:
 		t.Status = status
 	}
+	t.PaidCalls, t.EstimatedKopecks, t.Uncertain = u.PaidCalls, u.EstimatedKopecks, u.Uncertain
 	t.Top, t.Dynamics, t.Distribution, t.Tree, t.RSS = u.Top, u.Dynamics, u.Distribution, u.Tree, u.RSS
 }
 func Queue(ctx context.Context, d time.Duration) {
@@ -62,6 +77,7 @@ func Queue(ctx context.Context, d time.Duration) {
 type response struct {
 	http.ResponseWriter
 	code, size int
+	failed     bool
 }
 
 func (w *response) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -77,6 +93,7 @@ func (w *response) Write(b []byte) (int, error) {
 	}
 	n, err := w.ResponseWriter.Write(b)
 	w.size += n
+	w.failed = w.failed || err != nil || n != len(b)
 	return n, err
 }
 
@@ -120,6 +137,10 @@ func Observe(out io.Writer, next http.Handler) http.Handler {
 		e := t.event
 		t.Unlock()
 		e.HTTP, e.Bytes, e.Duration = rw.code, rw.size, time.Since(start).Milliseconds()
+		if rw.failed || e.Status != "" && rw.size == 0 {
+			e.DeliveryFailed = true
+			e.Status = model.Error
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		if e.Status != "" {

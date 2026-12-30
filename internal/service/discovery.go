@@ -177,7 +177,7 @@ func (s MetricsService) KeywordIdeas(ctx context.Context, l *budget.Ledger, in I
 		top, fail := call.GetTop(seed, in.Match, in.Device, in.Limit)
 		if fail != nil {
 			out.Issues = append(out.Issues, metricFailure(fail.Code, i))
-			if batchStop(fail.Code) != "" {
+			if batchStop(call, fail.Code) != "" {
 				break
 			}
 			continue

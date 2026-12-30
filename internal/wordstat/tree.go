@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/config"
@@ -28,7 +29,23 @@ func (m *Market) Descendant(id string) (string, bool) {
 	return label, ok
 }
 
+// Count only fresh operations. Cache hits must neither increase nor reset
+// the streak. The service performs batches sequentially.
+func (c *Call) observe(f *provider.Failure) {
+	if f == nil {
+		c.failures.Store(0)
+		return
+	}
+	switch f.Code {
+	case model.ProviderTimeout, model.ProviderUnavailable, model.InvalidProviderData, model.ResponseLimit:
+		c.failures.Add(1)
+	}
+}
+
+func (c *Call) RepeatedFailures() bool { return c.failures.Load() >= 3 }
+
 type Call struct {
+	failures      atomic.Int32
 	tops          sync.Map // model.RequestKey -> topLookup, scoped to this call
 	dynamics      sync.Map // model.RequestKey -> dynamicsLookup
 	distributions sync.Map // model.RequestKey -> distributionLookup

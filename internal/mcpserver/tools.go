@@ -33,6 +33,12 @@ var schemas []byte
 var serverInfo = &mcp.Implementation{Name: "search-stat", Version: buildinfo.Version}
 
 func New(cfg *config.Config, s service.TopicsService) http.Handler {
+	return NewWithShutdown(context.Background(), cfg, s)
+}
+
+// NewWithShutdown interrupts paid work while keeping the HTTP response
+// alive long enough for the SDK to deliver partial data and usage.
+func NewWithShutdown(shutdown context.Context, cfg *config.Config, s service.TopicsService) http.Handler {
 	var contract struct{ Tools []*mcp.Tool }
 	if err := json.Unmarshal(schemas, &contract); err != nil {
 		panic(err)
@@ -42,6 +48,7 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 		tools[tool.Name] = tool
 	}
 	server := mcp.NewServer(serverInfo, &mcp.ServerOptions{
+		Instructions:              "Сначала проверьте рынок через search_capabilities. Задавайте budget_kopecks или max_paid_calls для платных запросов. При partial проверьте issues, coverage и usage. Не повторяйте оплаченный пакет автоматически. Пропуск числа означает неизвестное значение. Google Trends RSS показывает текущие темы без месячной частотности.",
 		Logger:                    slog.New(slog.DiscardHandler),
 		SupportedProtocolVersions: []string{"2026-07-28", "2025-11-25"},
 		// The six tools are static. Advertising list changes makes SDK clients
@@ -61,12 +68,12 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 	register(server, limiter, tools["google_trending_now"], a.trending)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Logger: slog.New(slog.DiscardHandler), Stateless: true, JSONResponse: true})
 	mux := http.NewServeMux()
-	mux.Handle("POST /mcp", access.Middleware(cfg, boundedBody(handler)))
+	mux.Handle("POST /mcp", access.Middleware(cfg, boundedBody(shutdown, handler)))
 	return mux
 }
 
 func register[I any, O toolOutput](server *mcp.Server, limiter *budget.Limiter, tool *mcp.Tool, call func(context.Context, *budget.Ledger, I) O) {
-	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in I) (*mcp.CallToolResult, json.RawMessage, error) {
+	mcp.AddTool(server, tool, func(ctx context.Context, req *mcp.CallToolRequest, in I) (*mcp.CallToolResult, json.RawMessage, error) {
 		// The SDK normalizes integer arguments before decoding the typed input.
 		var ledger *budget.Ledger
 		if limits, ok := any(in).(interface {
@@ -91,7 +98,7 @@ func register[I any, O toolOutput](server *mcp.Server, limiter *budget.Limiter, 
 			ctx, cancel = context.WithDeadline(ctx, end.Add(-500*time.Millisecond))
 			defer cancel()
 		}
-		data, status, err := encodeResult(call(ctx, ledger, in), maxResultBytes)
+		data, status, err := encodeResult(safeCall(req.Params.Arguments, ledger, func() toolOutput { return call(ctx, ledger, in) }), maxResultBytes)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -102,6 +109,21 @@ func register[I any, O toolOutput](server *mcp.Server, limiter *budget.Limiter, 
 		}
 		return nil, data, nil
 	})
+}
+
+// The SDK runs tools in a separate goroutine, outside net/http's recovery.
+// Never expose panic strings, stack traces or the original arguments.
+func safeCall(args json.RawMessage, l *budget.Ledger, call func() toolOutput) (out toolOutput) {
+	defer func() {
+		if recover() != nil {
+			var input struct{ Market string }
+			_ = json.Unmarshal(args, &input)
+			u := l.Usage()
+			out = service.Result{Market: input.Market, RetrievedAt: time.Now().UTC().Format(time.RFC3339), Status: model.Error, Usage: u,
+				Issues: u.AppendWarning([]model.Issue{{Code: model.InternalError, Source: model.Service, Message: "Tool execution interrupted. Check usage before retrying."}})}
+		}
+	}()
+	return call()
 }
 
 type adapter struct{ service.TopicsService }
@@ -172,7 +194,7 @@ func list[T any](now func() time.Time, l *budget.Ledger, market string, source m
 
 type requestKey struct{}
 
-func boundedBody(next http.Handler) http.Handler {
+func boundedBody(shutdown context.Context, next http.Handler) http.Handler {
 	active := &activeCalls{calls: make(map[*callHandle]struct{})}
 	// Uploads and cancellations have their own limits, independent of active calls.
 	uploads := make(chan struct{}, maxCalls)
@@ -236,6 +258,14 @@ func boundedBody(next http.Handler) http.Handler {
 				return
 			}
 			defer release()
+			// Bound the work independently of the HTTP and proxy timeouts.
+			ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
+			defer cancel()
+			stop := context.AfterFunc(shutdown, cancel)
+			defer stop()
+			if shutdown.Err() != nil {
+				cancel()
+			}
 			releasePending() // The active call now accounts for this body.
 			r = r.WithContext(context.WithValue(r.Context(), requestKey{}, ctx))
 		}

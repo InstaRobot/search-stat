@@ -34,6 +34,22 @@ func TestLogAllowlist(t *testing.T) {
 	Record(context.Background(), "secret", "", budget.Usage{})
 }
 
+type shortWriter struct{ *httptest.ResponseRecorder }
+
+func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, http.ErrHandlerTimeout }
+func TestIncompleteWrite(t *testing.T) {
+	var buf bytes.Buffer
+	h := Observe(&buf, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Record(r.Context(), "keyword_ideas", model.OK, budget.Usage{PaidCalls: 1, EstimatedKopecks: 2, Uncertain: true})
+		_, _ = w.Write([]byte("secret"))
+	}))
+	h.ServeHTTP(shortWriter{httptest.NewRecorder()}, httptest.NewRequest("POST", "/mcp", nil))
+	for _, field := range []string{`"status":"error"`, `"delivery_failed":true`, `"paid_calls":1`, `"estimated_kopecks":2`, `"uncertain":true`} {
+		if !strings.Contains(buf.String(), field) {
+			t.Fatal(buf.String())
+		}
+	}
+}
 func TestProcessStats(t *testing.T) {
 	var stats totals
 	for range 19 {

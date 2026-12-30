@@ -207,6 +207,19 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 		// Injected transports may have no trace hooks. Pace RoundTrip calls.
 		c.limits.started()
 	}
+	// A panic during transport must not leak a reservation or report a
+	// potentially sent request as free. Settlement is idempotent.
+	defer func() {
+		if v := recover(); v != nil {
+			if !standard && !traced.Load() {
+				r.Send()
+			}
+			if !r.Release() {
+				r.Settle(budget.Uncertain)
+			}
+			panic(v)
+		}
+	}()
 	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	if !standard && !traced.Load() {
 		// A custom RoundTripper without trace hooks cannot prove non-delivery.

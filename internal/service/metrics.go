@@ -74,6 +74,20 @@ func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledge
 	data, issue := prepareMetrics(in)
 	if issue == nil && in.Window == "history" {
 		span, issue = wordstat.NewHistoryRange(in.Period, in.From, in.To, now())
+		// Allow up to ~200 bytes per unique point for the structured and
+		// escaped text copies together, leaving space for the MCP envelope.
+		// Repeated phrases reuse one paid history. The encoder still enforces
+		// the exact byte limit on the final response, including duplicates.
+		const maxPaidPoints = 20000
+		if issue == nil && len(in.Phrases)*span.Len() > maxPaidPoints {
+			unique := make(map[model.CandidateKey]bool)
+			for _, p := range in.Phrases {
+				unique[(model.Scope{}).Key(p)] = true
+			}
+			if len(unique)*span.Len() > maxPaidPoints {
+				issue = &model.Issue{Code: model.ResponseLimit, Source: model.Service, Message: "Split history into batches of at most 20000 periods across unique phrases"}
+			}
+		}
 	}
 	if issue != nil {
 		out.Issues = append(out.Issues, *issue)
@@ -169,7 +183,7 @@ func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.History
 			history, fail := call.GetDynamics(row.Phrase, row.Match, data.Device, span)
 			if fail != nil {
 				row.Reason = &fail.Code
-				stop = batchStop(fail.Code)
+				stop = batchStop(call, fail.Code)
 				issues = append(issues, metricFailure(fail.Code, i))
 				continue
 			}
@@ -189,7 +203,7 @@ func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.History
 		top, fail := call.GetTop(row.Phrase, row.Match, data.Device, 50)
 		if fail != nil {
 			row.Reason = &fail.Code
-			stop = batchStop(fail.Code)
+			stop = batchStop(call, fail.Code)
 			issues = append(issues, metricFailure(fail.Code, i))
 			continue
 		}

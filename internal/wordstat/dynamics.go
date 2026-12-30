@@ -17,6 +17,8 @@ type HistoryRange struct {
 	starts             []string
 }
 
+func (r HistoryRange) Len() int { return len(r.starts) }
+
 func NewHistoryRange(period, from, to string, now time.Time) (HistoryRange, *model.Issue) {
 	invalid := &model.Issue{Code: model.InvalidArgument, Source: model.Service, Message: "Expected up to 10000 complete UTC periods"}
 	a, e1 := time.Parse(time.DateOnly, from)
@@ -68,7 +70,8 @@ func (c *Call) GetDynamics(phrase, match, device string, span HistoryRange) (*Hi
 	}
 	scope := model.Scope{Device: device, Match: match, Period: span.period}
 	key := model.RequestKey{CandidateKey: scope.Key(phrase), Method: "dynamics", From: span.from.Format(time.RFC3339), To: span.to.Format(time.RFC3339)}
-	lookup := sync.OnceValues(func() (*History, *provider.Failure) {
+	lookup := sync.OnceValues(func() (result *History, fail *provider.Failure) {
+		defer func() { c.observe(fail) }()
 		data, fail := c.Request(budget.Dynamics, map[string]any{
 			"phrase": expr, "devices": []string{"DEVICE_" + strings.ToUpper(device)},
 			"period": span.wirePeriod, "fromDate": key.From, "toDate": key.To,
