@@ -771,10 +771,16 @@ Build Arguments или образ. Выключите `Create .env file`. Огр
 3. Включите HTTPS и выберите Let's Encrypt. Не публикуйте порт `8080` в Ports.
    Сервер слушает `0.0.0.0:8080` внутри контейнера. Пути `/ready` и `/live`
    должны оставаться внутренними.
-4. Включите проверку здоровья. Во вкладке **Settings**, в разделе **Deploy**
-   откройте карточку **Swarm** и строку **Health check**. В поле **Test** вставьте
-   `["CMD", "/search-stat", "healthcheck"]`. Для **Interval**, **Timeout**,
-   **Start period** и **Retries** подойдут 30, 10, 10 и 3.
+4. Включите проверку здоровья. Раздел и единицы времени зависят от версии Dokploy:
+
+   | Версия | Где открыть | **Interval**, **Timeout**, **Start period** |
+   | --- | --- | --- |
+   | v0.31.13 | **Advanced → Cluster Settings → Swarm Settings → Health Check** | В наносекундах: `30000000000`, `10000000000`, `10000000000` |
+   | Новый интерфейс из [документации](https://docs.dokploy.com/docs/core/applications/zero-downtime) | **Settings → Deploy → Swarm → Health check** | В секундах: `30`, `10`, `10` |
+
+   В поле **Test** вставьте `["CMD", "/search-stat", "healthcheck"]`,
+   для **Retries** укажите `3`. В v0.31.13 поле команды появляется после нажатия
+   **Add Command**, настройки сохраняет кнопка **Save Health Check**.
    Команда запрашивает `/ready` внутри контейнера и завершается с кодом 0 или 1.
    Пока новая версия не ответит, [Swarm не переведёт на неё запросы](https://docs.dokploy.com/docs/core/applications/zero-downtime).
 5. Сохраните настройки и нажмите **Deploy**. В Logs проверьте отсутствие
