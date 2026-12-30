@@ -343,6 +343,37 @@ claude mcp list
 Если два клиента используют один ключ и повторно используют одинаковые ID,
 отмена одного вызова может попасть в другой.
 
+### Другие агенты
+
+Если агент читает настройки MCP из JSON, добавьте в них этот блок.
+Подставьте адрес своего сервера и ключ агента.
+
+```json
+{
+  "mcpServers": {
+    "search-stat": {
+      "type": "http",
+      "url": "https://stats.example.org/mcp",
+      "headers": {
+        "Authorization": "Bearer ВАШ_КЛЮЧ"
+      }
+    }
+  }
+}
+```
+
+Для локального контейнера укажите `http://127.0.0.1:8080/mcp`.
+Названия полей зависят от клиента:
+
+- В [Cursor](https://cursor.com/docs/mcp) поле `type` можно не указывать.
+- В [VS Code](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration)
+  вместо `mcpServers` пишется `servers`.
+- В [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)
+  вместо `url` пишется `httpUrl`, поле `type` не нужно.
+
+Не добавляйте файл с ключом в Git. Если клиент умеет подставлять переменные
+окружения, храните ключ в них.
+
 **Проверка для любого агента**
 
 > Покажи инструменты search-stat. Вызови только google_trending_now для RS
