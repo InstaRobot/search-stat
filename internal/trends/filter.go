@@ -67,8 +67,8 @@ func NewFilter(language string, seeds, include, exclude []string) Filter {
 	f := Filter{language: language, forms: dictionaries[language]}
 	f.include = f.phrases(include)
 	f.exclude = f.phrases(exclude)
-	const ruStop = "в и на для по из от с как"
-	const srStop = "u i za na iz у и за на из"
+	const ruStop = "в во и на для по из от с со как где что это когда к за о об у до под или при не без ли а но про зачем почему"
+	const srStop = "u i za na iz do od sa s po o ili da je su kako gde gdje sta što kada kao li ne a у и за на из до од са с по о или да је су како где гдје шта што када као ли не а"
 	var stop []string
 	switch language {
 	case "ru":
@@ -81,7 +81,9 @@ func NewFilter(language string, seeds, include, exclude []string) Filter {
 	}
 	for _, seed := range seeds {
 		for _, word := range tokens(seed) {
-			if !slices.Contains(stop, strings.ToLower(word)) {
+			// Explicit include terms may be numeric. A year in a seed alone
+			// is not evidence that an RSS headline is related.
+			if strings.ContainsFunc(word, unicode.IsLetter) && !slices.Contains(stop, strings.ToLower(word)) {
 				f.include = append(f.include, term{word, []string{f.key(word)}})
 			}
 		}

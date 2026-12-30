@@ -63,9 +63,10 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 				overall = append(overall, r)
 				maxCount = max(maxCount, *r.Count30D)
 			}
-			// A zero year-ago base is different from a gap. Require a
-			// positive absolute change over the immediately preceding window.
-			if r.YearAgo != nil && *r.YearAgo == 0 && r.DeltaPrevious != nil && *r.DeltaPrevious > 0 {
+			// Missing history cannot establish a small base. For a nonzero
+			// base require at least a doubling as well as recent growth.
+			if r.YearAgo != nil && *r.YearAgo <= 5 && r.DeltaPrevious != nil && *r.DeltaPrevious > 0 &&
+				(*r.YearAgo == 0 || r.DeltaYear != nil && *r.DeltaYear >= *r.YearAgo) {
 				emerging = append(emerging, r)
 				reasons = append(reasons, "emerging")
 			}
@@ -93,15 +94,28 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 			volume = math.Log1p(float64(*r.Count30D)) / denominator
 		}
 		pct, _ := r.comparison(opts.Compare)
+		d := details[r.ID]
+		base := r.Previous
+		if opts.Compare == "year_ago" {
+			base = r.YearAgo
+		} else if opts.VolumeWeight < 1 && r.PeakMonth != nil && r.YearAgo != nil && r.YoYPct != nil && pct != nil && *pct > *r.YoYPct {
+			// Cap the bonus for a recurring peak at growth vs the same season.
+			pct, base = r.YoYPct, r.YearAgo
+			d.Reasons = append(d.Reasons, "seasonal_yoy")
+		}
 		// Squared demand ratios give reciprocal changes complementary
 		// scores (doubling 0.8, halving 0.2) without clipping at +100%.
 		var growth float64
 		if pct != nil {
 			ratio := 1 + *pct/100
 			growth = ratio * ratio / (1 + ratio*ratio)
+			const reliableBase = 20
+			if opts.VolumeWeight < 1 && base != nil && *base > 0 && *base < reliableBase {
+				growth = 0.5 + (growth-0.5)*float64(*base)/reliableBase
+				d.Reasons = append(d.Reasons, "small_base")
+			}
 		}
 		score := 100 * (opts.VolumeWeight*volume + (1-opts.VolumeWeight)*growth)
-		d := details[r.ID]
 		d.Score = &score
 		details[r.ID] = d
 	}

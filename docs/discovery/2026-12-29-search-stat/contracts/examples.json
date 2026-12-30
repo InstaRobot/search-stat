@@ -403,7 +403,8 @@
           "overall": [
             "b",
             "a"
-          ]
+          ],
+          "emerging": []
         },
         "coverage": {
           "found": 2,
@@ -417,7 +418,15 @@
           "max_depth"
         ],
         "comparison": "previous",
-        "volume_weight": 0.5
+        "volume_weight": 0.5,
+        "unranked_seeds": [
+          {
+            "phrase": "интернет в турции",
+            "kind": "seed",
+            "total_count": 30000,
+            "reason": "no_matching_row"
+          }
+        ]
       }
     },
     {
@@ -551,7 +560,8 @@
           "overall": [
             "b",
             "a"
-          ]
+          ],
+          "emerging": []
         },
         "coverage": {
           "found": 2,
@@ -565,7 +575,15 @@
           "max_depth"
         ],
         "comparison": "previous",
-        "volume_weight": 0.5
+        "volume_weight": 0.5,
+        "unranked_seeds": [
+          {
+            "phrase": "интернет в турции",
+            "kind": "seed",
+            "total_count": 30000,
+            "reason": "no_matching_row"
+          }
+        ]
       }
     },
     {
@@ -1152,7 +1170,8 @@
           "overall": [
             "b",
             "a"
-          ]
+          ],
+          "emerging": []
         },
         "coverage": {
           "found": 2,
@@ -1166,7 +1185,15 @@
           "max_depth"
         ],
         "comparison": "previous",
-        "volume_weight": 0.5
+        "volume_weight": 0.5,
+        "unranked_seeds": [
+          {
+            "phrase": "интернет в турции",
+            "kind": "seed",
+            "total_count": 30000,
+            "reason": "no_matching_row"
+          }
+        ]
       }
     }
   ],

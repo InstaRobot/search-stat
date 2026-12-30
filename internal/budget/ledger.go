@@ -105,6 +105,18 @@ func (l *Ledger) Usage() Usage {
 	return u
 }
 
+// MetricCapacity is a snapshot for scheduling only. Reserve still checks all
+// limits at dispatch, including the shared daily balance.
+func (l *Ledger) MetricCapacity() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	capacity := l.slots
+	if remaining := l.usage.RemainingKopecks; remaining != nil {
+		capacity = int(min(int64(capacity), *remaining/MetricKopecks))
+	}
+	return capacity
+}
+
 type state uint8
 
 const (

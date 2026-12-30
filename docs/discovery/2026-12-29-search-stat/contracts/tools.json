@@ -1942,7 +1942,7 @@
     },
     {
       "name": "topic_candidates",
-      "description": "Подобрать темы на основе Wordstat. По умолчанию ранжировать по объёму, росту, сезонности и общему баллу. При include_google_trends проверить через Wordstat подходящие идеи из RSS. Для контроля расходов задать budget_kopecks и/или max_paid_calls.",
+      "description": "Подобрать темы по объёму, росту, новизне, сезонности и общему баллу. Уточните budget_kopecks или max_paid_calls. По умолчанию один уровень и до 100 историй. Проверяйте coverage и stop_reasons. Пустой рейтинг при неполном охвате не исключает растущих тем.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2027,7 +2027,7 @@
               "language"
             ],
             "additionalProperties": false,
-            "description": "Для RSS. Словари ru и sr ограничены, незнакомые слова сравниваются целиком. Для sr учитываются оба алфавита и написания без диакритики. Остальные языки используют literal_only. Исключение сильнее включения. Заголовки с операторами Wordstat пропускаются."
+            "description": "Для RSS. Словари ru и sr ограничены, незнакомые слова сравниваются целиком. Для sr учитываются оба алфавита и написания без диакритики. Остальные языки используют literal_only. Исключение сильнее включения. Заголовки с операторами Wordstat пропускаются. Числа из исходных фраз без других совпадений игнорируются. Число можно указать в include."
           },
           "rankings": {
             "type": "array",
@@ -2047,9 +2047,10 @@
               "overall",
               "popular",
               "growing",
-              "seasonal"
+              "seasonal",
+              "emerging"
             ],
-            "description": "Добавьте emerging для тем с нулевой базой год назад и приростом к предыдущему окну. Сортировка по абсолютному приросту к предыдущему окну."
+            "description": "Для emerging нужен рост к предыдущему окну и от 0 до 5 запросов год назад. При ненулевой годовой базе спрос должен как минимум удвоиться."
           },
           "ranking_priority": {
             "enum": [
@@ -2098,7 +2099,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 10,
-            "default": 2,
+            "default": 1,
             "description": "1 — только прямые рекомендации. 2 — ещё один уровень раскрытия."
           },
           "candidate_limit": {
@@ -2112,8 +2113,8 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000,
-            "default": 20,
-            "description": "Общий предел запросов истории для всех ветвей. 0 отключает историю."
+            "default": 100,
+            "description": "Предел платных запросов истории для всех ветвей. 0 отключает историю. Если лимита мало, берётся выборка по диапазону объёмов."
           },
           "result_limit": {
             "type": "integer",
@@ -2623,7 +2624,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Максимальное за 12 месяцев меньшее из двух отношений спроса к среднему своего года. Пик при индексе от 1,5. Требуются 24 месяца и от 60 запросов за каждый год."
                 },
                 "score": {
                   "anyOf": [
@@ -2633,7 +2635,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Балл overall от 0 до 100 внутри подборки. Логарифм объёма и рост с поправкой на малую базу и сезонность."
                 },
                 "reasons": {
                   "type": "array",
@@ -2792,6 +2795,49 @@
           },
           "volume_weight": {
             "type": "number"
+          },
+          "unranked_seeds": {
+            "type": "array",
+            "maxItems": 10000,
+            "description": "Проверенные исходные фразы и заголовки RSS вне списка кандидатов. total_count относится ко всему выражению.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "phrase": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "kind": {
+                  "enum": [
+                    "seed",
+                    "rss"
+                  ]
+                },
+                "total_count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "reason": {
+                  "enum": [
+                    "no_matching_row",
+                    "below_min_volume",
+                    "candidate_limit"
+                  ]
+                }
+              },
+              "required": [
+                "phrase",
+                "kind",
+                "total_count",
+                "reason"
+              ]
+            }
           }
         },
         "required": [

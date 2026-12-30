@@ -76,12 +76,20 @@ type Topic struct {
 	Reasons []string            `json:"reasons"`
 }
 
+// SeedSummary keeps the expression total separate from candidate row counts.
+type SeedSummary struct {
+	Phrase     string           `json:"phrase"`
+	Kind       model.OriginKind `json:"kind"`
+	TotalCount *int64           `json:"total_count"`
+	Reason     string           `json:"reason"`
+}
 type TopicsData struct {
-	Source       model.Source     `json:"source"`
-	Device       string           `json:"device"`
-	Periods      analysis.Windows `json:"periods"`
-	Comparison   string           `json:"comparison"`
-	VolumeWeight float64          `json:"volume_weight"`
+	UnrankedSeeds []SeedSummary    `json:"unranked_seeds,omitempty"`
+	Source        model.Source     `json:"source"`
+	Device        string           `json:"device"`
+	Periods       analysis.Windows `json:"periods"`
+	Comparison    string           `json:"comparison"`
+	VolumeWeight  float64          `json:"volume_weight"`
 
 	Coverage    Coverage            `json:"coverage"`
 	Candidates  []Topic             `json:"candidates"`
@@ -96,7 +104,7 @@ type TopicsResult struct {
 
 func (in TopicsInput) options() (research.Options, *model.Issue) {
 	if in.Rankings == nil {
-		in.Rankings = []string{"overall", "popular", "growing", "seasonal"}
+		in.Rankings = []string{"overall", "popular", "growing", "seasonal", "emerging"}
 	}
 	if in.RankingPriority == "" && len(in.Rankings) > 0 {
 		in.RankingPriority = in.Rankings[0]
@@ -108,7 +116,7 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 	if in.VolumeWeight != nil {
 		weight = *in.VolumeWeight
 	}
-	history := 20
+	history := 100
 	if in.HistoryLimit != nil {
 		history = *in.HistoryLimit
 	}
@@ -116,7 +124,7 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 	o := research.Options{
 		Scope:    model.Scope{Market: in.Market, Device: device, Match: "broad", Period: "rolling_30d"},
 		Rankings: in.Rankings, Priority: in.RankingPriority,
-		MaxDepth: cmp.Or(in.MaxDepth, 2), CandidateLimit: cmp.Or(in.CandidateLimit, 100), HistoryLimit: history,
+		MaxDepth: cmp.Or(in.MaxDepth, 1), CandidateLimit: cmp.Or(in.CandidateLimit, 100), HistoryLimit: history,
 		Rank: analysis.RankOptions{
 			MinVolume: in.MinVolume, MinGrowthPct: in.MinGrowthPct,
 			Compare: cmp.Or(in.Compare, "previous"), VolumeWeight: weight, ResultLimit: cmp.Or(in.ResultLimit, 10),
@@ -225,6 +233,8 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 	}
 	call := wordstat.NewCall(ctx, s.Client, l, s.Config, in.Market)
 	checked := false
+	o.Capacity = l.MetricCapacity
+	summaries := make(map[model.CandidateKey]SeedSummary)
 	o.Top = func(p string) (*wordstat.Top, model.Code) {
 		top, fail := call.GetTop(p, "broad", o.Scope.Device, 50)
 		if fail != nil {
@@ -240,6 +250,16 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 			out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.MissingCount))
 		}
 		checked = true
+		key := o.Scope.Key(p)
+		_, input := indices[key]
+		_, trend := rss[key]
+		if input || trend {
+			summary := SeedSummary{Phrase: p, Kind: model.Seed, TotalCount: top.TotalCount, Reason: "no_matching_row"}
+			if !input {
+				summary.Kind = model.RSS
+			}
+			summaries[key] = summary
+		}
 		return top, ""
 	}
 	o.History = func(row *analysis.RankInput) (sent bool, stop model.Code) {
@@ -268,6 +288,19 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		return
 	}
 	out.finishTopics(result, o, windows, rss, indices)
+	for _, row := range result.Rows {
+		delete(summaries, row.Key)
+	}
+	for _, seed := range seeds {
+		key := o.Scope.Key(seed)
+		if summary, ok := summaries[key]; ok {
+			if reason := result.OmittedSeeds[key]; reason != "" {
+				summary.Reason = reason
+			}
+			out.UnrankedSeeds = append(out.UnrankedSeeds, summary)
+			delete(summaries, key)
+		}
+	}
 	return
 }
 
@@ -329,7 +362,11 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 			continue
 		}
 		if !slices.ContainsFunc(out.Issues, func(i model.Issue) bool { return i.Code == code }) {
-			out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: code, Message: "Topic search stopped by service limit"})
+			message := "Topic search stopped by service limit"
+			if code == model.HistoryLimit {
+				message = "History coverage is limited. Empty rankings do not rule out growth among unchecked candidates."
+			}
+			out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: code, Message: message})
 		}
 	}
 	out.Status = model.OK

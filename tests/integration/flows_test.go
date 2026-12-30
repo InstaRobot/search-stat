@@ -256,6 +256,20 @@ func TestSameMetric(t *testing.T) {
 	}
 }
 
+func TestMissingSeedCountIsVisible(t *testing.T) {
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/v2/wordstat/topRequests" {
+			return response(`{"totalCount":"40","results":[{"phrase":"сосед","count":"7"}]}`), nil
+		}
+		return normal(r)
+	}, false)
+	d := rawCall(t, s, "topic_candidates", object{"market": "RU", "seeds": []string{"редкая фраза", "Редкая  фраза"}, "rankings": []string{"popular"}})
+	seeds, _ := d["unranked_seeds"].([]any)
+	if len(seeds) != 1 || seeds[0].(object)["phrase"] != "редкая фраза" || seeds[0].(object)["total_count"] != 40.0 || seeds[0].(object)["reason"] != "no_matching_row" || d["usage"].(object)["paid_calls"] != 1.0 || len(d["candidates"].([]any)) != 1 {
+		t.Fatal(d)
+	}
+}
+
 func TestHistoryResponseLimit(t *testing.T) {
 	t.Run("large", func(t *testing.T) { checkHistoryLimit(t, 50, 1000, "чай") })
 	// Without the SDK's serverInfo this complete result fits, with it the result is 16 bytes over.

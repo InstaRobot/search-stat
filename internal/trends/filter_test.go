@@ -6,6 +6,22 @@ import (
 	"github.com/InstaRobot/search-stat/internal/model"
 )
 
+func TestYearAndStopWordsAreNotTopics(t *testing.T) {
+	for _, tc := range []struct{ lang, seed, title string }{
+		{"ru", "ипотека 2026", "программа передач на 31 декабря 2026"},
+		{"ru", "где купить чай", "где поесть"},
+		{"sr", "kako kupiti čaj 2026", "Како платити 2026"},
+		{"en", "5G 2026", "summer 2026"},
+	} {
+		if got := NewFilter(tc.lang, []string{tc.seed}, nil, nil).Match(tc.title); got != "" {
+			t.Error(tc, got)
+		}
+	}
+	f := NewFilter("ru", []string{"5G 2026"}, []string{"2025"}, nil)
+	if f.Match("Связь 5g") != "5G" || f.Match("Итоги 2025") != "2025" {
+		t.Error("explicit term or mixed alphanumeric token lost")
+	}
+}
 func TestFilterPhrases(t *testing.T) {
 	f := NewFilter("ru", nil, []string{"мобильная связь", "..."}, []string{"вакансия", "без оплаты"})
 	for title, want := range map[string]string{

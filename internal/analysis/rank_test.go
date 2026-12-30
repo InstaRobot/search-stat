@@ -15,6 +15,35 @@ func rankRow(id string, count int64, prev, year float64, dp, dy int64) RankInput
 	}
 }
 
+func TestEmergingFromSmallBase(t *testing.T) {
+	rows := []RankInput{}
+	for i, n := range []int64{1, 5, 6, 0} {
+		r := rankRow(string(rune('a'+i)), 500, 0, 0, 500, 500-n)
+		r.YearAgo, r.Previous, r.Recent = new(n), new(int64(0)), new(int64(500))
+		r.ChangePct = nil
+		if i == 3 {
+			r.YearAgo = nil
+		}
+		rows = append(rows, r)
+	}
+	ranks, _ := Rank(rows, RankOptions{Compare: "previous", VolumeWeight: 0.5})
+	if !slices.Equal(ranks["emerging"], []string{"a", "b"}) || len(ranks["growing"]) > 0 {
+		t.Fatal(ranks)
+	}
+}
+func TestOverallAvoidsSeasonAndTinyBaseBonus(t *testing.T) {
+	seasonal := rankRow("season", 1000, 9900, 0, 9900, 0)
+	seasonal.Season = Season{PeakMonth: new(int64(12)), SeasonIndex: new(6.)}
+	seasonal.Previous, seasonal.YearAgo = new(int64(100)), new(int64(10000))
+	tiny := rankRow("tiny", 10, 900, 900, 9, 9)
+	tiny.Previous, tiny.YearAgo = new(int64(1)), new(int64(1))
+	stable := rankRow("stable", 1000, 0, 0, 0, 0)
+	huge := rankRow("huge", 1000000000, 0, 0, 0, 0)
+	_, d := Rank([]RankInput{seasonal, tiny, stable, huge}, RankOptions{Compare: "previous", VolumeWeight: 0.5})
+	if *d["season"].Score > *d["stable"].Score || *d["tiny"].Score >= *d["stable"].Score || !slices.Contains(d["season"].Reasons, "seasonal_yoy") || !slices.Contains(d["tiny"].Reasons, "small_base") {
+		t.Fatal(d)
+	}
+}
 func TestRankExample(t *testing.T) {
 	a := rankRow("a", 12400, -20, 0, -9000, 0)
 	b := rankRow("b", 1800, 50, 100, 1500, 2250)

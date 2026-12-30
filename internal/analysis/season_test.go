@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -15,6 +16,31 @@ func seasonHistory() (Windows, []model.Point) {
 		points[i] = monthPoint(end.AddDate(0, i-24, 0).Format(time.DateOnly), 100)
 	}
 	return w, points
+}
+
+func TestSeasonNeedsRecurringEvidence(t *testing.T) {
+	w, p := seasonHistory()
+	for _, factor := range []float64{1.09, 0.92} {
+		for i, pt := range p {
+			*pt.Count = int64(math.Round(300 * math.Pow(factor, float64(i))))
+		}
+		if w.Season(p).PeakMonth != nil {
+			t.Errorf("monotonic trend %v", factor)
+		}
+	}
+	for i, pt := range p {
+		*pt.Count = 3
+		if i%12 == 0 {
+			*pt.Count = 7
+		}
+	}
+	if w.Season(p).PeakMonth != nil {
+		t.Error("tiny base")
+	}
+	for _, pt := range p {
+		*pt.Count *= 30
+	}
+	checkNumber(t, w.Season(p).PeakMonth, 12)
 }
 
 func TestLateLaunchIsNotASeason(t *testing.T) {

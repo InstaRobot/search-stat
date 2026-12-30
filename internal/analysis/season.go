@@ -29,19 +29,29 @@ func (w Windows) Season(points []model.Point) Season {
 	var years [2][12]int64
 	var totals [2]int64
 	var firstHalfActive [2]int
+	var previous int64
+	var rising, falling bool
 	for i := range 24 {
 		d := first.AddDate(0, i, 0)
 		n := counts[d.Format(time.DateOnly)]
 		if n == nil || *n < 0 || *n > maxJSONCount {
 			return Season{}
 		}
+		if i > 0 {
+			rising = rising || *n > previous
+			falling = falling || *n < previous
+		}
+		previous = *n
 		years[i/12][d.Month()-1] = *n
 		totals[i/12] += *n
 		if i%12 < 6 && *n > 0 {
 			firstHalfActive[i/12]++
 		}
 	}
-	if totals[0] == 0 || totals[1] == 0 {
+	// Require at least five observations per month on average in both
+	// years. A one-directional trend has no recurring reversal.
+	const minAnnualVolume = 60
+	if totals[0] < minAnnualVolume || totals[1] < minAnnualVolume {
 		return Season{}
 	}
 
@@ -65,7 +75,7 @@ func (w Windows) Season(points []model.Point) Season {
 	}
 	index, _ := best.Float64()
 	result := Season{SeasonIndex: &index}
-	if best.Cmp(big.NewRat(3, 2)) >= 0 {
+	if best.Cmp(big.NewRat(3, 2)) >= 0 && rising && falling {
 		result.PeakMonth = &month
 	}
 	return result

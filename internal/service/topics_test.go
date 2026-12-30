@@ -9,10 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/InstaRobot/search-stat/internal/analysis"
 	"github.com/InstaRobot/search-stat/internal/budget"
 	"github.com/InstaRobot/search-stat/internal/config"
 	"github.com/InstaRobot/search-stat/internal/model"
 	"github.com/InstaRobot/search-stat/internal/provider"
+	"github.com/InstaRobot/search-stat/internal/research"
+	"github.com/InstaRobot/search-stat/internal/wordstat"
 )
 
 type topicClient struct {
@@ -69,6 +72,69 @@ func topicFixture(t *testing.T) (TopicsService, *topicClient, TopicsInput) {
 	in := TopicsInput{Market: "RU", Seeds: []string{"чай"}, MaxDepth: 1}
 	in.TrendFilter.Language = "ru"
 	return TopicsService{m, c, config.GoogleTrendsRSS{Source: config.Source{Enabled: true}, Markets: map[string]bool{"RU": true}}}, c, in
+}
+func TestDefaultGrowthBeyondTopTwenty(t *testing.T) {
+	o, issue := (TopicsInput{Market: "RU", Seeds: []string{"чай"}}).options()
+	if issue != nil {
+		t.Fatal(issue)
+	}
+	used := 0
+	o.Top = func(p string) (*wordstat.Top, model.Code) {
+		used++
+		top := &wordstat.Top{Parent: p}
+		for rank := 1; rank <= 70; rank++ {
+			row := wordstat.TopRow{Phrase: fmt.Sprint("чай ", rank), Count: int64(100000 / rank)}
+			if rank <= 50 {
+				top.Results = append(top.Results, row)
+			} else {
+				top.Associations = append(top.Associations, row)
+			}
+		}
+		return top, ""
+	}
+	o.History = func(row *analysis.RankInput) (bool, model.Code) {
+		used++
+		growth := 0.
+		switch row.Phrase {
+		case "чай 30", "чай 45", "чай 60":
+			growth = 200
+		}
+		row.ChangePct, row.YoYPct = &growth, &growth
+		row.DeltaPrevious = new(int64(growth))
+		return true, ""
+	}
+	result := research.Walk(t.Context(), []string{"чай"}, o)
+	ranks, _ := analysis.Rank(result.Rows, o.Rank)
+	var found []string
+	for _, row := range result.Rows {
+		if slices.Contains(ranks["growing"], row.ID) {
+			found = append(found, row.Phrase)
+		}
+	}
+	if !slices.Equal(found, []string{"чай 30", "чай 45", "чай 60"}) || used != 71 {
+		t.Fatal(found, used)
+	}
+}
+
+func TestCoverageDefaults(t *testing.T) {
+	in := TopicsInput{Market: "RU", Seeds: []string{"чай"}}
+	o, issue := in.options()
+	if issue != nil || o.HistoryLimit != 100 || o.MaxDepth != 1 || !slices.Contains(o.Rankings, "emerging") {
+		t.Fatal(o, issue)
+	}
+	s, _, in := topicFixture(t)
+	in.MaxDepth = 0
+	for _, explicit := range []bool{true, false} {
+		if explicit {
+			in.HistoryLimit = new(3)
+		} else {
+			in.HistoryLimit = nil
+		}
+		r := s.TopicCandidates(t.Context(), budget.New(nil, 4), in)
+		if r.Usage.Dynamics != 3 || r.Candidates[0].History == model.Skipped || r.Candidates[19].History == model.Skipped || r.Candidates[9].History == model.Skipped || r.Coverage.Unverified != 19 {
+			t.Errorf("explicit history limit %v, coverage=%+v", explicit, r.Coverage)
+		}
+	}
 }
 func TestRoundedMetrics(t *testing.T) {
 	if v := rounded(new(-0.001)); v == nil || *v != 0 || math.Signbit(*v) {
