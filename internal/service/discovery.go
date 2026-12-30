@@ -145,6 +145,8 @@ type IdeasData struct {
 	Source model.Source `json:"source"`
 	Device string       `json:"device"`
 	Items  []Idea       `json:"items"`
+	// Associations are phrases that Wordstat returned only as related.
+	Associations []Idea `json:"associations"`
 }
 type IdeasResult struct {
 	Result
@@ -194,10 +196,18 @@ func (s MetricsService) KeywordIdeas(ctx context.Context, l *budget.Ledger, in I
 	slices.SortFunc(ideas.Items, func(a, b *model.Candidate) int {
 		return cmp.Or(cmp.Compare(*b.Count30D, *a.Count30D), cmp.Compare(a.Key.Phrase, b.Key.Phrase))
 	})
-	n := min(in.Limit, len(ideas.Items))
-	out.IdeasData = &IdeasData{Source: model.Wordstat, Device: in.Device, Items: make([]Idea, n)}
-	for i, c := range ideas.Items[:n] {
-		out.Items[i] = Idea{Phrase: c.Phrase, Origins: c.Origins, Count30D: *c.Count30D}
+	// Limit each group separately. Associations are usually more popular
+	// and would otherwise displace the refinements.
+	out.IdeasData = &IdeasData{Source: model.Wordstat, Device: in.Device, Items: []Idea{}, Associations: []Idea{}}
+	for _, c := range ideas.Items {
+		list := &out.Items
+		if c.CountKind == model.Associations {
+			list = &out.Associations
+		}
+		if len(*list) == in.Limit {
+			continue
+		}
+		*list = append(*list, Idea{Phrase: c.Phrase, Origins: c.Origins, Count30D: *c.Count30D})
 		if c.CountReason != "" {
 			out.Issues = append(out.Issues, model.Issue{Code: c.CountReason, Source: model.Wordstat, Message: "Wordstat returned conflicting counts for an idea"})
 		}

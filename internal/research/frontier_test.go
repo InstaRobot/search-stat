@@ -187,3 +187,139 @@ func TestHistoryBudgetStopsExpansion(t *testing.T) {
 		}
 	}
 }
+
+func TestAssociationsRespectMandatoryStop(t *testing.T) {
+	var calls []string
+	o := options(graph{"чай": {{Phrase: "чай", Count: 40}, {Phrase: "чай зелёный", Count: 20}}}, &calls)
+	o.IncludeAssociations, o.MaxDepth, o.HistoryLimit = true, 1, 10
+	o.Rankings = []string{"growing"}
+	top := o.Top
+	o.Top = func(p string) (*wordstat.Top, model.Code) {
+		batch, code := top(p)
+		batch.Associations = []wordstat.TopRow{{Phrase: "кофе", Count: 900}}
+		return batch, code
+	}
+	o.History = func(row *analysis.RankInput) (bool, model.Code) {
+		calls = append(calls, "history "+row.Phrase)
+		if row.Phrase == "чай зелёный" {
+			return true, model.ProviderDenied
+		}
+		return true, ""
+	}
+	got := Walk(t.Context(), []string{"чай"}, o)
+	if !slices.Equal(calls, []string{"чай", "history чай", "history чай зелёный"}) || len(got.Rows) != 3 || got.Rows[2].HistoryReason != model.ProviderDenied {
+		t.Fatal(calls, got)
+	}
+}
+
+func TestDeepAssociationDepth(t *testing.T) {
+	var calls []string
+	o := options(graph{"A": {{Phrase: "B", Count: 10}}, "B": {{Phrase: "C", Count: 5}}}, &calls)
+	o.IncludeAssociations = true
+	top := o.Top
+	o.Top = func(p string) (*wordstat.Top, model.Code) {
+		batch, code := top(p)
+		if p == "B" {
+			batch.Associations = []wordstat.TopRow{{Phrase: "D", Count: 900}}
+		}
+		return batch, code
+	}
+	got := Walk(t.Context(), []string{"A"}, o)
+	if last := got.Rows[len(got.Rows)-1]; last.Phrase != "D" || last.Depth != 2 {
+		t.Fatal(last.Phrase, last.Depth)
+	}
+}
+
+func trendOptions(calls *[]string) Options {
+	o := options(graph{
+		"seed":  {{Phrase: "seed a", Count: 30}, {Phrase: "seed b", Count: 20}},
+		"trend": {{Phrase: "trend a", Count: 9000}, {Phrase: "trend b", Count: 8000}, {Phrase: "seed b", Count: 20}},
+	}, calls)
+	o.MaxDepth, o.HistoryLimit = 1, 10
+	o.Rankings = []string{"growing"}
+	o.Trends = []string{"trend"}
+	o.History = func(row *analysis.RankInput) (bool, model.Code) {
+		*calls = append(*calls, "history "+row.Phrase)
+		return true, ""
+	}
+	return o
+}
+
+func phrases(rows []analysis.RankInput) (list []string) {
+	for _, row := range rows {
+		list = append(list, row.Phrase)
+	}
+	return list
+}
+
+// A headline often has far more popular phrases than the author's seed.
+func TestTrendsUseRemainingHistories(t *testing.T) {
+	var calls []string
+	o := trendOptions(&calls)
+	o.HistoryLimit = 3
+	got := Walk(t.Context(), []string{"seed"}, o)
+	if !slices.Equal(calls, []string{"seed", "history seed a", "history seed b", "trend", "history trend a"}) ||
+		!slices.Equal(phrases(got.Rows), []string{"seed a", "seed b", "trend a", "trend b"}) ||
+		got.DirectCount != 2 || got.TrendCount != 2 || got.Found != 4 || got.Rows[3].HistoryReason != model.HistoryLimit {
+		t.Fatal(calls, phrases(got.Rows), got)
+	}
+}
+
+func TestTrendsUseRemainingCandidates(t *testing.T) {
+	for _, limit := range []int{2, 3} {
+		var calls []string
+		o := trendOptions(&calls)
+		o.CandidateLimit = limit
+		got := Walk(t.Context(), []string{"seed"}, o)
+		if got.DirectCount != 2 || got.TrendCount != limit-2 || !slices.Contains(got.Stops, string(model.CandidateLimit)) {
+			t.Error(limit, phrases(got.Rows), got.Stops)
+		}
+		// Without a free place even the headline's own lookup is a waste.
+		if slices.Contains(calls, "trend") != (limit == 3) {
+			t.Error(limit, calls)
+		}
+	}
+}
+
+func TestTrendsSkippedAfterStop(t *testing.T) {
+	var calls []string
+	o := trendOptions(&calls)
+	o.History = func(row *analysis.RankInput) (bool, model.Code) {
+		calls = append(calls, "history "+row.Phrase)
+		return false, model.BudgetExhausted
+	}
+	got := Walk(t.Context(), []string{"seed"}, o)
+	if !slices.Equal(calls, []string{"seed", "history seed a"}) || got.TrendCount != 0 || !slices.Contains(got.Stops, string(model.BudgetExhausted)) {
+		t.Fatal(calls, got)
+	}
+}
+
+func TestTrendsPrecedeAssociations(t *testing.T) {
+	var calls []string
+	o := trendOptions(&calls)
+	o.IncludeAssociations = true
+	o.HistoryLimit = 5
+	top := o.Top
+	o.Top = func(p string) (*wordstat.Top, model.Code) {
+		batch, code := top(p)
+		// An association of the seed that the headline returns directly.
+		batch.Associations = []wordstat.TopRow{{Phrase: "related " + p, Count: 99999}, {Phrase: "trend b", Count: 8000}}
+		return batch, code
+	}
+	got := Walk(t.Context(), []string{"seed"}, o)
+	if !slices.Equal(phrases(got.Rows), []string{"seed a", "seed b", "trend a", "trend b", "related seed", "related trend"}) ||
+		got.DirectCount != 2 || got.TrendCount != 2 || got.Rows[4].History == model.Skipped || got.Rows[5].HistoryReason != model.HistoryLimit {
+		t.Fatal(calls, phrases(got.Rows), got)
+	}
+}
+
+// Headlines go one level deeper on their own remainder, like the seeds.
+func TestTrendExpansionFollowsSeedExpansion(t *testing.T) {
+	var calls []string
+	o := trendOptions(&calls)
+	o.MaxDepth, o.Rankings, o.CandidateLimit = 2, []string{"popular"}, 5
+	Walk(t.Context(), []string{"seed"}, o)
+	if !slices.Equal(calls, []string{"seed", "seed a", "seed b", "trend", "trend a", "trend b"}) {
+		t.Fatal(calls)
+	}
+}

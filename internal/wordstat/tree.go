@@ -37,7 +37,7 @@ func (c *Call) observe(f *provider.Failure) {
 		return
 	}
 	switch f.Code {
-	case model.ProviderTimeout, model.ProviderUnavailable, model.InvalidProviderData, model.ResponseLimit:
+	case model.ProviderTimeout, model.ProviderUnavailable, model.InvalidProviderData, model.ResponseLimit, model.RateLimited:
 		c.failures.Add(1)
 	}
 }

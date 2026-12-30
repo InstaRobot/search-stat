@@ -14,6 +14,7 @@ type Options struct {
 	MaxDepth, CandidateLimit, HistoryLimit int
 	IncludeAssociations                    bool
 	Rankings                               []string
+	Trends                                 []string // Headlines looked up after the seeds.
 	Priority                               string
 	Rank                                   analysis.RankOptions
 	Top                                    func(string) (*wordstat.Top, model.Code)
@@ -24,7 +25,9 @@ type Result struct {
 	OmittedSeeds            map[model.CandidateKey]string
 	Rows                    []analysis.RankInput
 	Found, HistoryAttempted int
-	DirectCount             int // Rows[:DirectCount] contains only direct results.
+	// Rows holds direct results of the seeds, then of the trends, then
+	// phrases known only as associations.
+	DirectCount, TrendCount int
 	Stops                   []string
 	ExpansionSkipped        map[string]model.Code
 }
@@ -35,109 +38,132 @@ func (r *Result) stop(reason string) {
 	}
 }
 
+type batch struct {
+	top   *wordstat.Top
+	depth int
+}
+
+// walker carries the state shared by successive groups of one search.
+type walker struct {
+	Options
+	*Result
+	all               model.Candidates
+	visited, admitted map[string]bool
+	pending           []batch // Results whose associations are still unused.
+	halt              model.Code
+}
+
 // Walk uses validated limits. Callbacks share the caller's context and ledger.
 // Return a code to halt all further work, or record recoverable failures in
 // the caller and return an empty code. History fills the row's analysis.
+//
+// The author's seeds use the budget first. Trends get what is left, since one
+// shared word can bring in far more popular phrases about something else.
 func Walk(ctx context.Context, seeds []string, o Options) Result {
 	r := Result{OmittedSeeds: make(map[model.CandidateKey]string), ExpansionSkipped: make(map[string]model.Code)}
 	o.Rank.ResultLimit = 0
-	var all model.Candidates
-	for _, p := range seeds {
-		all.Add(o.Scope, p, 0, model.Origin{Kind: model.Seed})
+	w := walker{Options: o, Result: &r, visited: make(map[string]bool), admitted: make(map[string]bool)}
+	w.expand(ctx, seeds)
+	r.DirectCount = len(r.Rows)
+	if len(o.Trends) > 0 {
+		if w.halt == "" && len(r.Rows) == o.CandidateLimit {
+			w.halt = model.CandidateLimit
+		}
+		w.expand(ctx, o.Trends)
+		r.TrendCount = len(r.Rows) - r.DirectCount
 	}
+
 	// Defer associations until every direct layer has had first use of
 	// the budget. A later result may also match an earlier association.
-	type batch struct {
-		top   *wordstat.Top
-		depth int
+	for _, b := range w.pending {
+		b.top.AddAssociations(&w.all, o.Scope, b.depth)
 	}
-	var pending []batch
-	queue := slices.Clone(all.Items)
-	visited := make(map[string]bool)
-	admitted := make(map[string]bool)
-	var halt model.Code
+	related, _ := r.admitLayer(w.all.Items, model.Associations, w.admitted, o)
+	if len(related) == 0 {
+		return r
+	}
+	if stop := r.checkHistory(ctx, o, related, w.halt); stop != "" {
+		r.stop(string(stop))
+	}
+	r.Rows = append(r.Rows, related...)
+	return r
+}
+
+// expand looks up one group of phrases with its direct results, level by level.
+func (w *walker) expand(ctx context.Context, group []string) {
+	var queue []*model.Candidate
+	for _, p := range group {
+		c := w.all.Add(w.Scope, p, 0, model.Origin{Kind: model.Seed})
+		if !w.visited[c.ID] && !slices.Contains(queue, c) {
+			queue = append(queue, c)
+		}
+	}
 	for depth := 1; ; depth++ {
 		if len(queue) == 0 {
-			r.stop("queue_empty")
+			w.stop("queue_empty")
 			break
 		}
 		for _, c := range queue {
-			if ctx.Err() != nil && halt == "" {
-				halt = model.Deadline
+			if ctx.Err() != nil && w.halt == "" {
+				w.halt = model.Deadline
 			}
-			if halt == "" {
-				top, code := o.Top(c.Phrase)
-				halt = code
+			if w.halt == "" {
+				top, code := w.Top(c.Phrase)
+				w.halt = code
 				if top != nil {
-					top.AddResults(&all, o.Scope, depth)
-					if o.IncludeAssociations && len(top.Associations) > 0 {
-						pending = append(pending, batch{top, depth})
+					top.AddResults(&w.all, w.Scope, depth)
+					if w.IncludeAssociations && len(top.Associations) > 0 {
+						w.pending = append(w.pending, batch{top, depth})
 					}
 				}
 			}
-			if halt != "" {
-				r.ExpansionSkipped[c.ID] = halt
+			if w.halt != "" {
+				w.ExpansionSkipped[c.ID] = w.halt
 				continue
 			}
-			visited[c.ID] = true
+			w.visited[c.ID] = true
 		}
 
-		r.Found = 0
-		layer, overflow := r.admitLayer(all.Items, model.Results, admitted, o)
-		halt = r.checkHistory(ctx, o, layer, halt)
-		r.Rows = append(r.Rows, layer...)
-		if ctx.Err() != nil && halt == "" {
-			halt = model.Deadline
+		w.Found = 0
+		layer, overflow := w.admitLayer(w.all.Items, model.Results, w.admitted, w.Options)
+		w.halt = w.checkHistory(ctx, w.Options, layer, w.halt)
+		w.Rows = append(w.Rows, layer...)
+		if ctx.Err() != nil && w.halt == "" {
+			w.halt = model.Deadline
 		}
-		if halt != "" {
-			r.stop(string(halt))
+		if w.halt != "" {
+			w.stop(string(w.halt))
 		}
-		if depth >= o.MaxDepth {
-			if !overflow && halt == "" {
-				r.stop("max_depth")
+		if depth >= w.MaxDepth {
+			if !overflow && w.halt == "" {
+				w.stop("max_depth")
 			}
 			break
 		}
 		// A full layer is a limit only when a qualifying row or a
 		// requested expansion would otherwise have been included.
-		if halt == "" && len(r.Rows) == o.CandidateLimit {
-			halt = model.CandidateLimit
+		if w.halt == "" && len(w.Rows) == w.CandidateLimit {
+			w.halt = model.CandidateLimit
 		}
 		queue = nil
-		if halt == "" && o.Priority != "popular" {
-			layer = order(layer, o.Rank, o.Priority)
+		if w.halt == "" && w.Priority != "popular" {
+			layer = order(layer, w.Rank, w.Priority)
 		}
 		for _, row := range layer {
-			if visited[row.ID] {
+			if w.visited[row.ID] {
 				continue
 			}
-			if halt != "" {
-				r.ExpansionSkipped[row.ID] = halt
-				r.stop(string(halt))
+			if w.halt != "" {
+				w.ExpansionSkipped[row.ID] = w.halt
+				w.stop(string(w.halt))
 			} else {
 				queue = append(queue, row.Candidate)
 			}
 		}
-		if halt != "" && (halt != model.CandidateLimit || overflow || len(r.ExpansionSkipped) > 0) {
+		if w.halt != "" && (w.halt != model.CandidateLimit || overflow || len(w.ExpansionSkipped) > 0) {
 			break
 		}
 	}
-	r.DirectCount = len(r.Rows)
-	if len(pending) == 0 {
-		return r
-	}
-	for _, b := range pending {
-		b.top.AddAssociations(&all, o.Scope, b.depth)
-	}
-	related, _ := r.admitLayer(all.Items, model.Associations, admitted, o)
-	if len(related) == 0 {
-		return r
-	}
-	if stop := r.checkHistory(ctx, o, related, halt); stop != "" {
-		r.stop(string(stop))
-	}
-	r.Rows = append(r.Rows, related...)
-	return r
 }
 
 // Merge observations before applying the cap. CountKind favors direct

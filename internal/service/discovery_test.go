@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
@@ -69,20 +72,59 @@ func TestKeywordIdeas(t *testing.T) {
 	s := metricsFixture(t)
 	in := IdeasInput{Market: "RU", Seeds: []string{"чай", "кофе", "ЧАЙ"}}
 	got := s.KeywordIdeas(t.Context(), budget.New(nil, 3), in)
-	if got.Status != model.OK || got.Usage.PaidCalls != 2 || got.Usage.Tree != 1 || len(got.Items) != 5 || got.Items[0].Count30D != 81 || got.Items[4].Count30D != 0 {
+	if got.Status != model.OK || got.Usage.PaidCalls != 2 || got.Usage.Tree != 1 || len(got.Items) != 4 || got.Items[0].Count30D != 81 || got.Items[3].Count30D != 0 || len(got.Associations) != 1 {
 		t.Fatal(got)
 	}
-	a := got.Items[1]
+	a := got.Associations[0]
 	if a.Count30D != 45 || len(a.Origins) != 2 || a.Origins[0].Kind != model.Associations || *a.Origins[1].Parent != "кофе" {
 		t.Fatal(a)
 	}
 	got = s.KeywordIdeas(t.Context(), budget.New(nil, 1), in)
-	if got.Status != model.Partial || *got.Issues[0].Index != 1 || len(got.Items) != 5 {
+	if got.Status != model.Partial || *got.Issues[0].Index != 1 || len(got.Items) != 4 || len(got.Associations) != 1 {
 		t.Fatal(got)
 	}
 	in.Seeds = append(in.Seeds, " ")
 	if got = s.KeywordIdeas(t.Context(), budget.New(nil, 3), in); got.Status != model.Error || got.Usage.Tree != 0 {
 		t.Fatal(got)
+	}
+}
+
+type popularAssociations struct{ metricsClient }
+
+func (c popularAssociations) Wordstat(_ context.Context, l *budget.Ledger, m budget.Method, p []byte) ([]byte, *provider.Failure) {
+	r, _ := l.Reserve(m)
+	r.Send()
+	r.Settle(budget.Charged)
+	if m == budget.Tree {
+		return []byte(`{"regions":[{"id":"123","label":"Россия"}]}`), nil
+	}
+	var q struct{ Phrase string }
+	if err := json.Unmarshal(p, &q); err != nil {
+		c.t.Fatal(err)
+	}
+	return fmt.Appendf(nil, `{"results":[{"phrase":"%[1]s цена","count":"20"},{"phrase":"%[1]s купить","count":"10"},{"phrase":"общая","count":"5"}],
+		"associations":[{"phrase":"около %[1]s","count":"9000"},{"phrase":"рядом с %[1]s","count":"8000"},{"phrase":"общая","count":"5"}]}`, q.Phrase), nil
+}
+
+// Associations are usually far more popular and used to fill the whole list.
+func TestIdeasKeepRefinements(t *testing.T) {
+	s := metricsFixture(t)
+	s.Client = popularAssociations{metricsClient{t}}
+	list := func(ideas []Idea) (phrases []string) {
+		for _, idea := range ideas {
+			phrases = append(phrases, idea.Phrase)
+		}
+		return phrases
+	}
+	in := IdeasInput{Market: "RU", Seeds: []string{"чай", "кофе"}, Limit: 2}
+	got := s.KeywordIdeas(t.Context(), budget.New(nil, 2), in)
+	if got.Status != model.OK || !slices.Equal(list(got.Items), []string{"кофе цена", "чай цена"}) || !slices.Equal(list(got.Associations), []string{"около кофе", "около чай"}) {
+		t.Fatal(got.Status, list(got.Items), list(got.Associations))
+	}
+	in.Limit = 50
+	got = s.KeywordIdeas(t.Context(), budget.New(nil, 2), in)
+	if len(got.Items) != 5 || len(got.Associations) != 4 || got.Items[4].Phrase != "общая" || len(got.Items[4].Origins) != 4 {
+		t.Fatal(list(got.Items), list(got.Associations))
 	}
 }
 

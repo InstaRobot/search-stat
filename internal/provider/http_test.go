@@ -9,7 +9,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -104,7 +106,7 @@ func TestSharedLimits(t *testing.T) {
 		prev := <-starts
 		for range 3 {
 			now := <-starts
-			if now.Sub(prev) < 100*time.Millisecond {
+			if now.Sub(prev) < 120*time.Millisecond {
 				t.Error("starts too close")
 			}
 			prev = now
@@ -192,7 +194,7 @@ func checkWordstatPacing(t *testing.T, firstDial, secondDial, firstWrite time.Du
 		if secondDial < firstDial && first.Sub(start) > secondDial {
 			t.Errorf("fast connection blocked by slow dial for %v", first.Sub(start)-secondDial)
 		}
-		if gap := second.Sub(first); gap < 100*time.Millisecond {
+		if gap := second.Sub(first); gap < 120*time.Millisecond {
 			t.Errorf("only %v between Wordstat writes", gap)
 		}
 		for range 2 {
@@ -469,6 +471,83 @@ func TestCanceledPacingRefundsBeforeDispatch(t *testing.T) {
 		}
 		if _, e := c.Wordstat(t.Context(), l, budget.Top, []byte("{}")); e == nil || e.Code != model.CallLimit || calls != 2 {
 			t.Fatal(calls, e)
+		}
+	})
+}
+
+// Yandex allows ten requests in any second. Network delay varies, so evenly
+// spaced sends arrive slightly closer together.
+func TestWordstatQuotaWithNetworkJitter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newLimits()
+		var mu sync.Mutex
+		var arrivals []time.Time
+		var sent atomic.Int32
+		quota := roundTrip(func(*http.Request) (*http.Response, error) {
+			if sent.Add(1)%3 == 1 {
+				time.Sleep(15 * time.Millisecond)
+			}
+			mu.Lock()
+			now := time.Now()
+			arrivals = slices.DeleteFunc(arrivals, func(at time.Time) bool { return now.Sub(at) >= time.Second })
+			arrivals = append(arrivals, now)
+			busy := len(arrivals) > 10
+			mu.Unlock()
+			time.Sleep(200 * time.Millisecond)
+			if busy {
+				return reply(429), nil
+			}
+			return reply(200), nil
+		})
+		var agents sync.WaitGroup
+		for range 5 {
+			agents.Go(func() {
+				c := NewClient("demo")
+				c.limits, c.wordstat.Transport = g, quota
+				l := budget.New(nil, 20)
+				for range 20 {
+					if _, fail := c.Wordstat(t.Context(), l, budget.Dynamics, []byte("{}")); fail != nil {
+						t.Errorf("send %d: %+v", sent.Load(), fail)
+						return
+					}
+				}
+			})
+		}
+		agents.Wait()
+		if sent.Load() != 100 {
+			t.Error("unfinished work after", sent.Load())
+		}
+	})
+}
+
+func TestRateLimitPausesWaitingRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := NewClient("demo")
+		c.limits = newLimits()
+		var mu sync.Mutex
+		var starts []time.Time
+		var rejected time.Time
+		c.wordstat.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+			mu.Lock()
+			starts = append(starts, time.Now())
+			first := len(starts) == 1
+			mu.Unlock()
+			if !first {
+				return reply(200), nil
+			}
+			time.Sleep(50 * time.Millisecond) // The second request is already waiting.
+			rejected = time.Now()
+			return reply(429), nil
+		})
+		var calls sync.WaitGroup
+		for range 2 {
+			calls.Go(func() {
+				_, _ = c.Wordstat(t.Context(), budget.New(nil, 1), budget.Top, []byte("{}"))
+			})
+		}
+		calls.Wait()
+		if len(starts) != 2 || starts[1].Sub(rejected) < time.Second {
+			t.Fatalf("no pause after a rejection: %v, %v", rejected, starts)
 		}
 	})
 }

@@ -75,6 +75,10 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 			if r.UnknownBaseDelta != nil && r.HistoryReason != model.InvalidProviderData {
 				possiblyNew = append(possiblyNew, r)
 				reasons = append(reasons, "possibly_new")
+				if r.DeltaPrevious == nil {
+					// A missing month could hold more demand than the gain.
+					reasons = append(reasons, "growth_unconfirmed")
+				}
 			}
 			if r.ChangePct != nil && r.YoYPct != nil && delta != nil {
 				growth := min(*r.ChangePct, *r.YoYPct)

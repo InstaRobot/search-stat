@@ -107,7 +107,8 @@
             ],
             "count_30d": 12400
           }
-        ]
+        ],
+        "associations": []
       }
     },
     {
@@ -243,7 +244,8 @@
             "label": "Москва",
             "count_30d": 620,
             "share": 0.002,
-            "affinity_index": 1.1
+            "affinity_index": 1.1,
+            "country_index": null
           }
         ]
       }
@@ -349,7 +351,9 @@
               "change_pct": -20,
               "yoy_pct": 0,
               "delta_previous": -9000,
-              "delta_year": 0
+              "delta_year": 0,
+              "previous_known": 45000,
+              "previous_known_months": 3
             },
             "peak_month": null,
             "season_index": 1,
@@ -380,7 +384,9 @@
               "change_pct": 50,
               "yoy_pct": 100,
               "delta_previous": 1500,
-              "delta_year": 2250
+              "delta_year": 2250,
+              "previous_known": 3000,
+              "previous_known_months": 3
             },
             "peak_month": null,
             "season_index": 1,
@@ -519,7 +525,9 @@
               "change_pct": -20,
               "yoy_pct": 0,
               "delta_previous": -9000,
-              "delta_year": 0
+              "delta_year": 0,
+              "previous_known": 45000,
+              "previous_known_months": 3
             },
             "peak_month": null,
             "season_index": 1,
@@ -550,7 +558,9 @@
               "change_pct": 50,
               "yoy_pct": 100,
               "delta_previous": 1500,
-              "delta_year": 2250
+              "delta_year": 2250,
+              "previous_known": 3000,
+              "previous_known_months": 3
             },
             "peak_month": null,
             "season_index": 1,
@@ -572,6 +582,14 @@
           "overall": [
             "a"
           ],
+          "emerging": [],
+          "possibly_new": []
+        },
+        "trend_rankings": {
+          "popular": [],
+          "growing": [],
+          "seasonal": [],
+          "overall": [],
           "emerging": [],
           "possibly_new": []
         },
@@ -1142,7 +1160,9 @@
               "change_pct": -20,
               "yoy_pct": 0,
               "delta_previous": -9000,
-              "delta_year": 0
+              "delta_year": 0,
+              "previous_known": 45000,
+              "previous_known_months": 3
             },
             "peak_month": null,
             "season_index": 1,
@@ -1173,7 +1193,9 @@
               "change_pct": 50,
               "yoy_pct": 100,
               "delta_previous": 1500,
-              "delta_year": 2250
+              "delta_year": 2250,
+              "previous_known": 3000,
+              "previous_known_months": 3
             },
             "peak_month": null,
             "season_index": 1,
@@ -1195,6 +1217,14 @@
           "overall": [
             "a"
           ],
+          "emerging": [],
+          "possibly_new": []
+        },
+        "trend_rankings": {
+          "popular": [],
+          "growing": [],
+          "seasonal": [],
+          "overall": [],
           "emerging": [],
           "possibly_new": []
         },

@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 
 	"github.com/InstaRobot/search-stat/internal/model"
 	"github.com/InstaRobot/search-stat/internal/service"
@@ -54,18 +55,23 @@ func encodeResult(out toolOutput, limit int) (json.RawMessage, model.Status, err
 		})
 	case service.IdeasResult:
 		r.IdeasData = new(*r.IdeasData)
-		return fitRows(&r.Result, r.Items, limit, func(rows []service.Idea) any {
-			r.Items = rows
+		direct := len(r.Items)
+		return fitRows(&r.Result, append(slices.Clip(r.Items), r.Associations...), limit, func(rows []service.Idea) any {
+			n := min(direct, len(rows))
+			r.Items, r.Associations = rows[:n], rows[n:]
 			return r
 		})
 	case service.TopicsResult:
 		r.TopicsData = new(*r.TopicsData)
-		rankings, associations := r.Rankings, r.AssociationRankings
+		rankings, trending, associations := r.Rankings, r.TrendRankings, r.AssociationRankings
 		total := len(r.Candidates)
 		return fitRows(&r.Result, r.Candidates, limit, func(rows []service.Topic) any {
-			r.Candidates, r.Rankings, r.AssociationRankings = rows, rankings, associations
+			r.Candidates, r.Rankings, r.TrendRankings, r.AssociationRankings = rows, rankings, trending, associations
 			if len(rows) < total {
 				r.Rankings = retainedRankings(rankings, rows)
+				if trending != nil {
+					r.TrendRankings = retainedRankings(trending, rows)
+				}
 				if associations != nil {
 					r.AssociationRankings = retainedRankings(associations, rows)
 				}

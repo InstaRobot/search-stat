@@ -43,6 +43,42 @@ func TestSeasonNeedsRecurringEvidence(t *testing.T) {
 	checkNumber(t, w.Season(p).PeakMonth, 12)
 }
 
+// One dip in steady growth or one bump in a decline is not a season. The
+// month nearest the end of the trend must not pass for a recurring peak.
+func TestNoisyTrendIsNotASeason(t *testing.T) {
+	for _, tc := range []struct{ base, factor, bump float64 }{{1000, 1.09, 0.91}, {10000, 0.92, 1.09}} {
+		for end := time.Month(1); end <= 12; end++ {
+			now := time.Date(2026, end+1, 1, 0, 0, 0, 0, time.UTC)
+			w, _ := NewWindows(now, 3)
+			var points []model.Point
+			for i := range 24 {
+				n := tc.base * math.Pow(tc.factor, float64(i))
+				if i == 6 {
+					n *= tc.bump
+				}
+				points = append(points, monthPoint(now.AddDate(0, i-24, 0).Format(time.DateOnly), int64(math.Round(n))))
+			}
+			if s := w.Season(points); s.PeakMonth != nil || s.SeasonIndex == nil {
+				t.Errorf("trend x%v ending in %s: %+v", tc.factor, end, s)
+			}
+		}
+	}
+}
+
+func TestSeasonSurvivesTrend(t *testing.T) {
+	for _, factor := range []float64{1.05, 0.95} {
+		w, p := seasonHistory()
+		for i, pt := range p {
+			n := 1000 * math.Pow(factor, float64(i))
+			if i%12 == 7 {
+				n *= 2
+			}
+			*pt.Count = int64(math.Round(n))
+		}
+		checkNumber(t, w.Season(p).PeakMonth, 7)
+	}
+}
+
 func TestLateLaunchIsNotASeason(t *testing.T) {
 	w, p := seasonHistory()
 	for _, pt := range p[:11] {

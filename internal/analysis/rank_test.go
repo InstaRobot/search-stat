@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/InstaRobot/search-stat/internal/model"
 )
@@ -49,6 +50,33 @@ func TestPossiblyNewIsSeparate(t *testing.T) {
 	}
 	if !slices.Contains(details["big"].Reasons, "possibly_new") || slices.Contains(details["known"].Reasons, "possibly_new") || slices.Contains(details["disputed"].Reasons, "possibly_new") {
 		t.Fatal(details)
+	}
+}
+
+func TestPossiblyNewMarksUnconfirmedGrowth(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	w, _ := NewWindows(now, 3)
+	row := func(id string, previous ...int64) RankInput {
+		var points []model.Point
+		for i := range 3 {
+			points = append(points, monthPoint(now.AddDate(0, i-3, 0).Format(time.DateOnly), 40))
+			if i < len(previous) {
+				points = append(points, monthPoint(now.AddDate(0, i-6, 0).Format(time.DateOnly), previous[i]))
+			}
+		}
+		r := rankRow(id, 100, 0, 0, 0, 0)
+		r.Changes = w.Compare(points)
+		return r
+	}
+	rows := []RankInput{row("doubled", 20, 20, 20), row("from zero", 0, 0, 0), row("one month missing", 50, 40), row("nothing known")}
+	lists, details := Rank(rows, RankOptions{Compare: "previous", VolumeWeight: 0.5})
+	if len(lists["possibly_new"]) != len(rows) {
+		t.Fatal(lists)
+	}
+	for i, r := range rows {
+		if got := slices.Contains(details[r.ID].Reasons, "growth_unconfirmed"); got != (i >= 2) {
+			t.Errorf("%s: %v", r.ID, details[r.ID].Reasons)
+		}
 	}
 }
 

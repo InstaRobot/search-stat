@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,7 +64,7 @@ func compareVector(t *testing.T, got, want object) {
 			ids[c["id"]] = i
 			delete(c, "id")
 		}
-		for _, field := range []string{"rankings", "association_rankings"} {
+		for _, field := range []string{"rankings", "trend_rankings", "association_rankings"} {
 			lists, _ := result[field].(object)
 			for _, list := range lists {
 				for i, id := range list.([]any) {
@@ -235,7 +236,8 @@ func TestPossiblyNewOverMCP(t *testing.T) {
 	row := got["candidates"].([]any)[0].(object)
 	changes := row["changes"].(object)
 	if !reflect.DeepEqual(lists["possibly_new"], []any{row["id"]}) || len(lists["emerging"].([]any)) != 0 || len(lists["growing"].([]any)) != 0 ||
-		changes["recent"] != 190.0 || changes["year_ago"] != nil || changes["yoy_pct"] != nil || issueCode(got) != "missing_period" {
+		changes["recent"] != 190.0 || changes["year_ago"] != nil || changes["yoy_pct"] != nil || issueCode(got) != "missing_period" ||
+		changes["previous_known"] != nil || changes["previous_known_months"] != 0.0 || !slices.Contains(row["reasons"].([]any), any("growth_unconfirmed")) {
 		t.Fatal(got)
 	}
 	got = rawCall(t, s, "topic_candidates", object{"market": "RU", "seeds": []string{"новинка"}, "rankings": []string{"possibly_new"}, "ranking_priority": "possibly_new"})
@@ -254,6 +256,52 @@ func TestEmergingRankingAndVolumeOnly(t *testing.T) {
 	args["rankings"] = []string{"emerging"}
 	out = rawCall(t, s, "topic_candidates", args)
 	if out["usage"].(object)["dynamics"] != 2.0 || len(out["rankings"].(object)["emerging"].([]any)) != 0 {
+		t.Fatal(out)
+	}
+}
+
+// A headline sharing one word with the seed used to take the whole budget.
+func TestTrendTopicsAreSeparate(t *testing.T) {
+	wordstat := vectorTransport("")
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/trending/rss":
+			return response(feed(`<item><title>турция</title></item>`)), nil
+		case "/v2/wordstat/topRequests":
+			var q struct{ Phrase string }
+			if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+				return nil, err
+			}
+			if q.Phrase == "турция" {
+				return response(`{"totalCount":"900000","results":[{"phrase":"чемпионат турции","count":"900000"},{"phrase":"погода в турции","count":"800000"}]}`), nil
+			}
+			return response(`{"totalCount":"30000","results":[{"phrase":"интернет в турции","count":"30000"},{"phrase":"мобильный интернет в турции","count":"12400"}]}`), nil
+		}
+		return wordstat(r)
+	}, false)
+	args := object{
+		"market": "RU", "seeds": []string{"интернет в турции"}, "include_google_trends": true,
+		"trend_filter": object{"language": "ru"}, "budget_kopecks": 6,
+	}
+	out := rawCall(t, s, "topic_candidates", args)
+	rows := out["candidates"].([]any)
+	if len(rows) != 2 || out["usage"].(object)["dynamics"] != 2.0 || out["coverage"].(object)["rss_selected"] != 1.0 || !slices.Contains(out["stop_reasons"].([]any), any("budget_exhausted")) {
+		t.Fatal("the headline should not take the author's budget", out)
+	}
+	args["budget_kopecks"] = 12
+	out = rawCall(t, s, "topic_candidates", args)
+	rows = out["candidates"].([]any)
+	if out["status"] != "ok" || len(rows) != 4 || len(out["rankings"].(object)["popular"].([]any)) != 2 {
+		t.Fatal(out)
+	}
+	trend := rows[2].(object)
+	if trend["phrase"] != "чемпионат турции" || !slices.Contains(trend["reasons"].([]any), any("trend_only")) || slices.Contains(rows[0].(object)["reasons"].([]any), any("trend_only")) ||
+		!reflect.DeepEqual(out["trend_rankings"].(object)["popular"], []any{trend["id"], rows[3].(object)["id"]}) {
+		t.Fatal(out)
+	}
+	delete(args, "trend_filter")
+	args["include_google_trends"] = false
+	if out = rawCall(t, s, "topic_candidates", args); out["trend_rankings"] != nil {
 		t.Fatal(out)
 	}
 }

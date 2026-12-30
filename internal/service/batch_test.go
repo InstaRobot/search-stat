@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/InstaRobot/search-stat/internal/budget"
@@ -36,15 +37,11 @@ func TestBatchOutage(t *testing.T) {
 	for _, code := range []model.Code{model.ProviderTimeout, model.ProviderUnavailable, model.InvalidProviderData, model.ResponseLimit, model.RateLimited} {
 		s := metricsFixture(t)
 		s.Client = outages{metricsClient{t}, budget.Top, code, 0}
-		want := 3
-		if code == model.RateLimited {
-			want = 1
-		}
 		m := s.KeywordMetrics(t.Context(), budget.New(nil, 100), MetricsInput{Phrases: phrases, Market: "RU", Window: "rolling_30d"})
 		ideas := s.KeywordIdeas(t.Context(), budget.New(nil, 100), IdeasInput{Seeds: phrases, Market: "RU"})
 		topics := TopicsService{MetricsService: s}.TopicCandidates(t.Context(), budget.New(nil, 100), TopicsInput{Seeds: phrases, Market: "RU"})
 		for _, r := range []Result{m.Result, ideas.Result, topics.Result} {
-			if r.Status != model.Error || r.Usage.Top != want || r.Issues[0].Code != code {
+			if r.Status != model.Error || r.Usage.Top != 3 || r.Issues[0].Code != code {
 				t.Errorf("%s: %+v", code, r.Usage)
 			}
 		}
@@ -86,5 +83,38 @@ func TestHistorySizeBeforeSpending(t *testing.T) {
 	m := s.KeywordMetrics(t.Context(), budget.New(nil, 100), MetricsInput{Phrases: phrases, Market: "RU", Window: "history", From: "2000-01-01", To: "2025-12-31", Period: "day"})
 	if m.Status != model.Error || len(m.Issues) != 1 || m.Issues[0].Code != model.ResponseLimit || m.Usage.PaidCalls+m.Usage.Tree != 0 {
 		t.Fatal(m.Status, m.Usage)
+	}
+}
+
+type rateLimited struct {
+	metricsClient
+	reject int
+}
+
+func (c rateLimited) Wordstat(ctx context.Context, l *budget.Ledger, m budget.Method, p []byte) ([]byte, *provider.Failure) {
+	b, fail := c.metricsClient.Wordstat(ctx, l, m, p)
+	if m != budget.Tree && l.Usage().PaidCalls == c.reject {
+		return nil, &provider.Failure{Code: model.RateLimited, Status: 429}
+	}
+	return b, fail
+}
+
+func TestRateLimitSkipsOnlyRejectedPhrase(t *testing.T) {
+	s := metricsFixture(t)
+	s.Client = rateLimited{metricsClient{t}, 3} // One top, then the second history.
+	got := TopicsService{MetricsService: s}.TopicCandidates(t.Context(), budget.New(nil, 100), TopicsInput{Seeds: []string{"чай"}, Market: "RU"})
+	var failed, ready int
+	for _, row := range got.Candidates {
+		switch row.History {
+		case model.Failed:
+			failed++
+		case model.Skipped:
+			t.Errorf("%s skipped", row.Phrase)
+		default:
+			ready++
+		}
+	}
+	if failed != 1 || ready < 2 || got.Status != model.Partial || got.Usage.Dynamics != len(got.Candidates) || slices.Contains(got.StopReasons, string(model.RateLimited)) {
+		t.Fatal(failed, ready, got.StopReasons, got.Usage)
 	}
 }

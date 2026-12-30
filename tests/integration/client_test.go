@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"reflect"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -460,5 +462,23 @@ func TestREADME(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The Dokploy template and the text under it once disagreed twelvefold.
+func TestREADMEDefaultBudget(t *testing.T) {
+	doc, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := bytes.Cut(doc, []byte("MCP_AUTH_TOKEN=\n"))
+	_, value, found := bytes.Cut(section, []byte("\nDEFAULT_BUDGET_KOPECKS="))
+	value, _, _ = bytes.Cut(value, []byte("\n"))
+	kopecks, err := strconv.Atoi(string(value))
+	if !ok || !found || err != nil {
+		t.Fatal("missing budget in the Dokploy template", err)
+	}
+	if want := fmt.Sprintf("агент без своего бюджета получает %d,%02d ₽ на вызов", kopecks/100, kopecks%100); !bytes.Contains(section, []byte(want)) {
+		t.Errorf("README does not say %q", want)
 	}
 }

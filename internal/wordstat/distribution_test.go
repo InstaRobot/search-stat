@@ -55,6 +55,29 @@ func TestDistribution(t *testing.T) {
 	}
 }
 
+// Wordstat compares a region with all its regions, not with the country.
+func TestRegionAgainstCountry(t *testing.T) {
+	market := &Market{id: "225", labels: map[string]string{"26": "Юг"}}
+	for _, tc := range []struct {
+		country string
+		want    *float64
+	}{
+		{`{"region":"225","count":"900","share":0.009,"affinityIndex":90}`, new(105.56)},
+		{`{"region":"225","count":"900","share":0}`, nil},
+		{`{"region":"225","count":"900"}`, nil},
+		{`{"region":"180","count":"9","share":0.009}`, nil}, // Another country.
+	} {
+		rows, fail := parseDistribution([]byte(`{"results":[`+tc.country+`,{"region":"26","count":"95","share":0.0095,"affinityIndex":95}]}`), market)
+		if fail != nil || len(rows) != 1 || *rows[0].AffinityIndex != 95 {
+			t.Fatal(rows, fail)
+		}
+		got := rows[0].CountryIndex
+		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("%s: %v", tc.country, got)
+		}
+	}
+}
+
 func TestDistributionValidation(t *testing.T) {
 	r, cfg := fixture(t)
 	c := NewCall(t.Context(), r, nil, cfg, "RU")

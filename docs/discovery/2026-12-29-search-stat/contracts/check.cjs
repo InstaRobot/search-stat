@@ -47,21 +47,23 @@ for (const [name, [input, output]] of registry) {
     }
     const ids = new Set(r.candidates.map(c => c.id))
     assert.equal(ids.size, r.candidates.length)
-    const related = c => c.reasons.includes('association_only')
+    const group = c => ['trend_only', 'association_only'].find(label => c.reasons.includes(label))
+    assert.equal(Boolean(r.trend_rankings), Boolean(args.include_google_trends))
     assert.equal(Boolean(r.association_rankings), Boolean(args.include_associations))
-    for (const [lists, group] of [[r.rankings, false], [r.association_rankings, true]]) {
-      const members = new Set(r.candidates.filter(c => related(c) === group).map(c => c.id))
+    for (const [lists, label] of [[r.rankings], [r.trend_rankings, 'trend_only'], [r.association_rankings, 'association_only']]) {
+      const members = new Set(r.candidates.filter(c => group(c) === label).map(c => c.id))
       for (const ranking of Object.values(lists ?? {})) {
         assert(ranking.every(id => members.has(id)))
         assert.equal(new Set(ranking).size, ranking.length)
       }
     }
     for (const c of r.candidates) {
-      assert.equal(related(c), !c.origins.some(o => o.kind === 'results'))
-      const max = Math.max(...r.candidates.filter(x => related(x) === related(c)).map(x => x.count_30d))
+      assert.equal(group(c) === 'association_only', !c.origins.some(o => o.kind === 'results'))
+      const max = Math.max(...r.candidates.filter(x => group(x) === group(c)).map(x => x.count_30d))
       const m = c.changes
       assert.equal(m.delta_previous, m.recent - m.previous)
       assert.equal(m.delta_year, m.recent - m.year_ago)
+      assert.equal(m.previous_known, m.previous)
       assert.equal(m.change_pct, 100 * m.delta_previous / m.previous)
       assert.equal(m.yoy_pct, 100 * m.delta_year / m.year_ago)
       const v = Math.log1p(c.count_30d) / Math.log1p(max)

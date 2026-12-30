@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"math"
 	"math/big"
 	"time"
 
@@ -11,6 +12,29 @@ import (
 type Season struct {
 	PeakMonth   *int64   `json:"peak_month"`
 	SeasonIndex *float64 `json:"season_index"`
+}
+
+// peaksWithoutTrend repeats the peak test after removing steady growth or
+// decline between the years. Otherwise the end of a trend looks like a peak
+// in both of them. The windows end with the month last.
+func peaksWithoutTrend(years [2][12]int64, totals [2]int64, last, month time.Month) bool {
+	monthly := math.Pow(float64(totals[1])/float64(totals[0]), 1.0/12)
+	for _, year := range years {
+		var peak, total float64
+		for i := range 12 {
+			m := (int(last) + i) % 12 // The first month follows last.
+			n := float64(year[m]) / math.Pow(monthly, float64(i))
+			total += n
+			if m == int(month)-1 {
+				peak = n
+			}
+		}
+		const rounding = 1e-9
+		if 12*peak < (1.5-rounding)*total {
+			return false
+		}
+	}
+	return true
 }
 
 // Season compares the two consecutive 12-month windows ending with Recent.
@@ -75,7 +99,7 @@ func (w Windows) Season(points []model.Point) Season {
 	}
 	index, _ := best.Float64()
 	result := Season{SeasonIndex: &index}
-	if best.Cmp(big.NewRat(3, 2)) >= 0 && rising && falling {
+	if best.Cmp(big.NewRat(3, 2)) >= 0 && rising && falling && peaksWithoutTrend(years, totals, last.Month(), time.Month(month)) {
 		result.PeakMonth = &month
 	}
 	return result

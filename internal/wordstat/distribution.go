@@ -3,6 +3,7 @@ package wordstat
 import (
 	"cmp"
 	"encoding/json"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -17,7 +18,8 @@ type RegionRow struct {
 	Label         string   `json:"label"`
 	Count30D      *int64   `json:"count_30d"`
 	Share         *float64 `json:"share"`
-	AffinityIndex *float64 `json:"affinity_index"`
+	AffinityIndex *float64 `json:"affinity_index"` // 100 is the average of all Wordstat regions.
+	CountryIndex  *float64 `json:"country_index"`  // 100 is the average of the requested country.
 }
 
 type distributionLookup func() ([]RegionRow, *provider.Failure)
@@ -74,12 +76,18 @@ func parseDistribution(data []byte, market *Market) ([]RegionRow, *provider.Fail
 		return nil, invalid
 	}
 	rows := make([]RegionRow, 0)
+	var country float64
 	for _, r := range raw.Results {
 		if strings.TrimSpace(r.Region) == "" {
 			return nil, invalid
 		}
 		label, inside := market.Descendant(r.Region)
 		if !inside {
+			// The country is not one of its own regions. Keep its share
+			// as the base for them.
+			if share, valid := regionMetric(r.Share); r.Region == market.id && valid && share != nil {
+				country = *share
+			}
 			continue
 		}
 		share, validShare := regionMetric(r.Share)
@@ -88,6 +96,11 @@ func parseDistribution(data []byte, market *Market) ([]RegionRow, *provider.Fail
 			return nil, invalid
 		}
 		rows = append(rows, RegionRow{RegionID: r.Region, Label: label, Count30D: r.Count.value, Share: share, AffinityIndex: affinity})
+	}
+	for i, row := range rows {
+		if country > 0 && row.Share != nil {
+			rows[i].CountryIndex = new(math.Round(10000**row.Share/country) / 100)
+		}
 	}
 	slices.SortFunc(rows, func(a, b RegionRow) int {
 		if a.Count30D == nil && b.Count30D != nil {

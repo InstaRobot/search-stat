@@ -96,6 +96,7 @@ type TopicsData struct {
 	Coverage            Coverage            `json:"coverage"`
 	Candidates          []Topic             `json:"candidates"`
 	Rankings            map[string][]string `json:"rankings"`
+	TrendRankings       map[string][]string `json:"trend_rankings,omitempty"`
 	AssociationRankings map[string][]string `json:"association_rankings,omitempty"`
 	StopReasons         []string            `json:"stop_reasons"`
 }
@@ -157,20 +158,21 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 
 type feedOrigins map[model.CandidateKey]model.Origin
 
-func (s TopicsService) seeds(ctx context.Context, l *budget.Ledger, in TopicsInput, scope model.Scope, out *TopicsResult) ([]string, feedOrigins) {
+// headlines returns matching RSS titles in feed order, without duplicates.
+func (s TopicsService) headlines(ctx context.Context, l *budget.Ledger, in TopicsInput, scope model.Scope, out *TopicsResult) ([]string, feedOrigins) {
 	if !in.IncludeGoogleTrends {
-		return in.Seeds, nil
+		return nil, nil
 	}
 	items, fail := trends.NewCall(ctx, s.RSS, l, s.FeedConfig, in.Market).Feed()
 	if fail != nil {
 		out.Issues = append(out.Issues, model.LookupIssue(model.GoogleTrendsRSS, fail.Code))
-		return in.Seeds, nil
+		return nil, nil
 	}
 	f := trends.NewFilter(in.TrendFilter.Language, in.Seeds, in.TrendFilter.Include, in.TrendFilter.Exclude)
 	if code := f.Warning(); code != "" {
 		out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: code, Message: "Using literal matching for trends"})
 	}
-	seeds := slices.Clone(in.Seeds)
+	var titles []string
 	origins := make(feedOrigins)
 	for _, item := range items {
 		term := f.Match(item.Title)
@@ -178,10 +180,10 @@ func (s TopicsService) seeds(ctx context.Context, l *budget.Ledger, in TopicsInp
 		if _, seen := origins[key]; term == "" || seen {
 			continue
 		}
-		seeds = append(seeds, item.Title)
+		titles = append(titles, item.Title)
 		origins[key] = model.Origin{Kind: model.RSS, MatchedTerm: &term, ApproxTraffic: item.ApproxTraffic}
 	}
-	return seeds, origins
+	return titles, origins
 }
 
 func batchStop(call *wordstat.Call, code model.Code) model.Code {
@@ -189,7 +191,7 @@ func batchStop(call *wordstat.Call, code model.Code) model.Code {
 		return code
 	}
 	switch code {
-	case model.InternalError, model.CallLimit, model.BudgetExhausted, model.Deadline, model.ProviderDenied, model.RateLimited, model.ProviderRejected, model.UnsupportedMarket, model.NotConfigured:
+	case model.InternalError, model.CallLimit, model.BudgetExhausted, model.Deadline, model.ProviderDenied, model.ProviderRejected, model.UnsupportedMarket, model.NotConfigured:
 		return code
 	}
 	return ""
@@ -227,7 +229,8 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		return
 	}
 
-	seeds, rss := s.seeds(ctx, l, in, o.Scope, &out)
+	var rss feedOrigins
+	o.Trends, rss = s.headlines(ctx, l, in, o.Scope, &out)
 	indices := make(map[model.CandidateKey]int)
 	for i, p := range in.Seeds {
 		key := o.Scope.Key(p)
@@ -286,18 +289,18 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		}
 		return true, ""
 	}
-	result := research.Walk(ctx, seeds, o)
+	result := research.Walk(ctx, in.Seeds, o)
 	if !checked {
 		if len(out.Issues) == 0 || ctx.Err() != nil && !slices.ContainsFunc(out.Issues, func(i model.Issue) bool { return i.Code == model.Deadline }) {
 			out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: model.Deadline, Message: "Topic search cancelled"})
 		}
 		return
 	}
-	out.finishTopics(result, o, windows, rss, indices)
+	out.finishTopics(result, o, windows, in.IncludeGoogleTrends, rss, indices)
 	for _, row := range result.Rows {
 		delete(summaries, row.Key)
 	}
-	for _, seed := range seeds {
+	for _, seed := range slices.Concat(in.Seeds, o.Trends) {
 		key := o.Scope.Key(seed)
 		if summary, ok := summaries[key]; ok {
 			if reason := result.OmittedSeeds[key]; reason != "" {
@@ -310,19 +313,26 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 	return
 }
 
-func (out *TopicsResult) finishTopics(result research.Result, o research.Options, windows analysis.Windows, rss feedOrigins, indices map[model.CandidateKey]int) {
+func (out *TopicsResult) finishTopics(result research.Result, o research.Options, windows analysis.Windows, includeTrends bool, rss feedOrigins, indices map[model.CandidateKey]int) {
 	out.TopicsData = &TopicsData{
 		Source: model.Wordstat, Device: o.Scope.Device, Periods: windows, Comparison: o.Rank.Compare, VolumeWeight: o.Rank.VolumeWeight,
 		StopReasons: result.Stops, Candidates: make([]Topic, 0, len(result.Rows)),
 		Coverage: Coverage{Found: result.Found, Admitted: len(result.Rows), HistoryAttempted: result.HistoryAttempted, RSSSelected: len(rss)},
 	}
 	// Normalize scores and apply result_limit independently in each group.
-	ranks, details := rankTopics(result.Rows[:result.DirectCount], o)
-	out.Rankings = ranks
-	if o.IncludeAssociations {
-		related, assessments := rankTopics(result.Rows[result.DirectCount:], o)
-		out.AssociationRankings = related
+	trendEnd := result.DirectCount + result.TrendCount
+	details := make(map[string]analysis.Assessment, len(result.Rows))
+	rank := func(rows []analysis.RankInput) map[string][]string {
+		ranks, assessments := rankTopics(rows, o)
 		maps.Copy(details, assessments)
+		return ranks
+	}
+	out.Rankings = rank(result.Rows[:result.DirectCount])
+	if includeTrends {
+		out.TrendRankings = rank(result.Rows[result.DirectCount:trendEnd])
+	}
+	if o.IncludeAssociations {
+		out.AssociationRankings = rank(result.Rows[trendEnd:])
 	}
 	for i, row := range result.Rows {
 		origins := row.Origins
@@ -333,8 +343,11 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 			origins = append(origins, origin)
 		}
 		d := details[row.ID]
-		if i >= result.DirectCount {
+		switch {
+		case i >= trendEnd:
 			d.Reasons = append(d.Reasons, "association_only")
+		case i >= result.DirectCount:
+			d.Reasons = append(d.Reasons, "trend_only")
 		}
 		if row.History == model.Ready {
 			out.Coverage.HistoryComplete++

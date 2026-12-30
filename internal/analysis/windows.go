@@ -40,6 +40,9 @@ type Changes struct {
 	YoYPct        *float64 `json:"yoy_pct"`
 	DeltaPrevious *int64   `json:"delta_previous"`
 	DeltaYear     *int64   `json:"delta_year"`
+	// The part of the previous window that Wordstat reported.
+	PreviousKnown       *int64 `json:"previous_known"`
+	PreviousKnownMonths int    `json:"previous_known_months"`
 	// UnknownBaseDelta is set when Wordstat reports no count for the whole
 	// year-ago window while recent demand exceeds everything known before it.
 	UnknownBaseDelta *int64     `json:"-"`
@@ -111,18 +114,20 @@ func (w Windows) Compare(points []model.Point) Changes {
 	c := Changes{Recent: recent, Previous: previous, YearAgo: yearAgo}
 	c.DeltaPrevious, c.ChangePct, c.PreviousReason = compare(previous, prevReason)
 	c.DeltaYear, c.YoYPct, c.YearReason = compare(yearAgo, yearReason)
-	if recent != nil && w.YearAgo.unreported(counts) {
-		// A missing month is unknown, not zero. Known months give the least
-		// the previous window could be.
-		delta := *recent
-		for _, count := range w.Previous.counts(counts) {
-			if count != nil {
-				delta -= *count
-			}
+	// A missing month is unknown, not zero. Known months give the least the
+	// previous window could be.
+	var known int64
+	for _, count := range w.Previous.counts(counts) {
+		if count != nil && *count >= 0 && *count <= maxJSONCount-known {
+			known += *count
+			c.PreviousKnownMonths++
 		}
-		if delta > 0 {
-			c.UnknownBaseDelta = &delta
-		}
+	}
+	if c.PreviousKnownMonths > 0 {
+		c.PreviousKnown = &known
+	}
+	if recent != nil && *recent > known && w.YearAgo.unreported(counts) {
+		c.UnknownBaseDelta = new(*recent - known)
 	}
 	return c
 }

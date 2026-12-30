@@ -12,12 +12,12 @@ import (
 
 func TestStopWordstatBatch(t *testing.T) {
 	for _, tc := range []struct {
-		status           int
-		code             model.Code
-		retry, uncertain bool
+		status    int
+		code      model.Code
+		uncertain bool
 	}{
-		{401, "provider_denied", false, false}, {403, "provider_denied", false, false}, {429, "rate_limited", true, true},
-		{400, "provider_rejected", false, true}, {404, "provider_rejected", false, true}, {302, "provider_rejected", false, true},
+		{401, "provider_denied", false}, {403, "provider_denied", false},
+		{400, "provider_rejected", true}, {404, "provider_rejected", true}, {302, "provider_rejected", true},
 	} {
 		for _, tool := range []string{"topics", "metrics", "ideas"} {
 			attempts := 0
@@ -56,9 +56,48 @@ func TestStopWordstatBatch(t *testing.T) {
 			if tc.uncertain {
 				wantIssues++
 			}
-			if attempts != 2 || got.Status != model.Partial || len(got.Issues) != wantIssues || got.Issues[0].Code != tc.code || got.Issues[0].Retryable != tc.retry || got.Usage.Uncertain != tc.uncertain {
+			if attempts != 2 || got.Status != model.Partial || len(got.Issues) != wantIssues || got.Issues[0].Code != tc.code || got.Issues[0].Retryable || got.Usage.Uncertain != tc.uncertain {
 				t.Errorf("%s %d: attempts=%d %+v", tool, tc.status, attempts, got)
 			}
+		}
+	}
+}
+
+func TestRateLimitContinuesWithNextPhrase(t *testing.T) {
+	for _, tool := range []string{"topics", "metrics", "ideas"} {
+		attempts := 0
+		s := fixture(t, func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/v2/wordstat/getRegionsTree" {
+				return normal(r)
+			}
+			attempts++
+			if attempts != 2 {
+				return normal(r)
+			}
+			resp := response("")
+			resp.StatusCode = 429
+			return resp, nil
+		})
+		l := budget.New(nil, 5)
+		seeds := []string{"first", "second", "third"}
+		var got service.Result
+		var rows int
+		switch tool {
+		case "topics":
+			result := s.TopicCandidates(t.Context(), l, topics(seeds...))
+			got, rows = result.Result, len(result.Candidates)
+		case "metrics":
+			result := s.KeywordMetrics(t.Context(), l, service.MetricsInput{Market: "RU", Phrases: seeds, Window: "rolling_30d"})
+			got, rows = result.Result, len(result.Rows)-1 // The rejected phrase keeps its row.
+			if reason := result.Rows[1].Reason; reason == nil || *reason != model.RateLimited || result.Rows[2].Count30D == nil {
+				t.Error(result.Rows)
+			}
+		case "ideas":
+			result := s.KeywordIdeas(t.Context(), l, service.IdeasInput{Market: "RU", Seeds: seeds})
+			got, rows = result.Result, len(result.Items)
+		}
+		if attempts != 3 || rows != 2 || got.Status != model.Partial || !got.Usage.Uncertain || got.Issues[0].Code != model.RateLimited || !got.Issues[0].Retryable {
+			t.Errorf("%s: attempts=%d rows=%d %+v", tool, attempts, rows, got)
 		}
 	}
 }

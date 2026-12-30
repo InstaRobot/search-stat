@@ -89,9 +89,21 @@ func TestUnknownBaseGrowth(t *testing.T) {
 		for i, m := range []string{"06", "07", "08"} {
 			points = append(points, month("2026-"+m+"-01", tc.previous[i]))
 		}
-		got := w.Compare(points).UnknownBaseDelta
+		c := w.Compare(points)
+		got := c.UnknownBaseDelta
 		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+		var known int64
+		months := 0
+		for _, count := range tc.previous {
+			if count != gap {
+				known += count
+				months++
+			}
+		}
+		if c.PreviousKnownMonths != months || (c.PreviousKnown == nil) != (months == 0) || months > 0 && *c.PreviousKnown != known {
+			t.Errorf("%s: known part of the previous window: %v in %d months", tc.name, c.PreviousKnown, c.PreviousKnownMonths)
 		}
 	}
 }

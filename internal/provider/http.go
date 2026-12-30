@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,10 +20,33 @@ import (
 
 const maxBody = 8 << 20
 
+// Yandex allows ten Wordstat requests in any second. Leave a margin, since
+// network delay can bring evenly spaced requests closer together.
+const wordstatInterval = 120 * time.Millisecond
+
+// rateLimitPause lets the provider's one-second window empty after a rejection.
+const rateLimitPause = time.Second
+
 type limits struct {
 	wordstat, rss chan struct{}
-	pace          chan struct{}
-	next          time.Time // guarded by pace, including while waiting for the next start
+	pace          chan struct{} // held from the wait for a start through the write
+	mu            sync.Mutex
+	next          time.Time // guarded by mu
+}
+
+// delay moves the next start forward, never back.
+func (g *limits) delay(d time.Duration) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if next := time.Now().Add(d); next.After(g.next) {
+		g.next = next
+	}
+}
+
+func (g *limits) wait() time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return time.Until(g.next)
 }
 
 func newLimits() *limits {
@@ -128,13 +152,14 @@ func (g *limits) acquireStart(ctx context.Context) bool {
 	case <-ctx.Done():
 		return false
 	}
-	if wait := time.Until(g.next); wait > 0 {
+	// Another request can be rejected during the wait and extend it.
+	for wait := g.wait(); wait > 0 && ctx.Err() == nil; wait = g.wait() {
 		timer := time.NewTimer(wait)
-		defer timer.Stop()
 		select {
 		case <-timer.C:
 		case <-ctx.Done():
 		}
+		timer.Stop()
 	}
 	if ctx.Err() != nil {
 		<-g.pace
@@ -144,7 +169,7 @@ func (g *limits) acquireStart(ctx context.Context) bool {
 }
 
 func (g *limits) started() {
-	g.next = time.Now().Add(100 * time.Millisecond)
+	g.delay(wordstatInterval)
 	<-g.pace
 }
 
@@ -243,6 +268,9 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 			outcome = budget.Free
 		case 429:
 			code = model.RateLimited
+			if m != budget.RSS {
+				c.limits.delay(rateLimitPause)
+			}
 		case 408, 504:
 			code = model.ProviderTimeout
 		default:
