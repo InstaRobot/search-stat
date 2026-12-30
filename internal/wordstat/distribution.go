@@ -39,10 +39,9 @@ func (c *Call) GetRegionsDistribution(phrase, match, device, level string, limit
 		if fail != nil {
 			return nil, fail
 		}
-		payload, _ := json.Marshal(map[string]any{
-			"folderId": c.folder, "phrase": expr, "devices": []string{"DEVICE_" + strings.ToUpper(device)}, "region": "REGION_" + strings.ToUpper(level),
+		data, fail := c.sendJSON(budget.Distribution, map[string]any{
+			"phrase": expr, "devices": []string{"DEVICE_" + strings.ToUpper(device)}, "region": "REGION_" + strings.ToUpper(level),
 		})
-		data, fail := c.send(budget.Distribution, payload)
 		if fail != nil {
 			return nil, fail
 		}

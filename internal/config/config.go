@@ -37,7 +37,7 @@ func (s Source) Status() string {
 
 type Wordstat struct {
 	Source
-	FolderID string            `json:"folder_id"`
+	FolderID string            `json:"folder_id,omitempty"`
 	KeyFile  string            `json:"key_file"`
 	Key      string            `json:"-"`
 	Markets  map[string]Region `json:"markets"`
@@ -171,7 +171,7 @@ func loadAgents(dir string, agents []AccessKey) error {
 }
 
 func (w *Wordstat) load(dir string) error {
-	if strings.TrimSpace(w.FolderID) == "" {
+	if w.FolderID != "" && !validToken(w.FolderID) {
 		return errors.New("wordstat.folder_id")
 	}
 	w.KeyFile, w.Key = readKey(dir, w.KeyFile)

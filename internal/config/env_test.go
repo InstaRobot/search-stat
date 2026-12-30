@@ -36,6 +36,25 @@ func TestEnvironmentWithOnlyAgent(t *testing.T) {
 	}
 }
 
+func TestEnvironmentWordstatKeyOnly(t *testing.T) {
+	runtimeEnv(t)
+	t.Setenv("YANDEX_API_KEY", "test-provider-token")
+	for _, folder := range []string{"unset", "empty"} {
+		t.Run(folder, func(t *testing.T) {
+			if folder == "empty" {
+				t.Setenv("YANDEX_FOLDER_ID", "")
+			}
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !cfg.Wordstat.Enabled || cfg.Wordstat.Key != "test-provider-token" || cfg.Wordstat.FolderID != "" {
+				t.Fatal("expected Wordstat with the service account's default folder")
+			}
+		})
+	}
+}
+
 func TestEnvironmentProviders(t *testing.T) {
 	runtimeEnv(t)
 	t.Setenv("YANDEX_FOLDER_ID", "test-folder")
@@ -91,7 +110,6 @@ func TestEnvironmentInvalid(t *testing.T) {
 		{"key collision", "YANDEX_API_KEY", "test-agent-token", "YANDEX_API_KEY"},
 		{"key missing", "YANDEX_API_KEY", "", "YANDEX_API_KEY"},
 		{"key with newline", "YANDEX_API_KEY", "test\rprivate", "YANDEX_API_KEY"},
-		{"folder missing", "YANDEX_FOLDER_ID", "", "YANDEX_FOLDER_ID"},
 		{"folder with whitespace", "YANDEX_FOLDER_ID", "private folder", "YANDEX_FOLDER_ID"},
 		{"invalid switch", "GOOGLE_TRENDS_ENABLED", "perhaps", "GOOGLE_TRENDS_ENABLED"},
 		{"broken origin", "MCP_ALLOWED_ORIGINS", "https://editor.example/private", "MCP_ALLOWED_ORIGINS"},

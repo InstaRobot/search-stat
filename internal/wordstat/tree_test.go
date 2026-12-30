@@ -26,6 +26,9 @@ func (r *recorder) Wordstat(_ context.Context, _ *budget.Ledger, m budget.Method
 	if m == budget.Tree {
 		return r.tree, r.fail
 	}
+	if m == budget.Distribution {
+		return []byte(`{"results":[]}`), nil
+	}
 	return []byte("ok"), nil
 }
 func fixture(t *testing.T) (*recorder, config.Wordstat) {
@@ -37,6 +40,46 @@ func fixture(t *testing.T) (*recorder, config.Wordstat) {
 	return &recorder{tree: data}, config.Wordstat{FolderID: "demo", Markets: map[string]config.Region{
 		"RU": {ID: "123", Label: "Россия"}, "RS": {ID: "456", Label: "Сербия"},
 	}}
+}
+
+func TestDefaultFolderOmittedFromEveryRequest(t *testing.T) {
+	r, cfg := fixture(t)
+	cfg.FolderID = ""
+	call := NewCall(t.Context(), r, budget.New(nil, 3), cfg, "RS")
+	for _, method := range []budget.Method{budget.Top, budget.Dynamics} {
+		if _, fail := call.Request(method, map[string]any{"phrase": "test", "folderId": "override", "FOLDERID": "override"}); fail != nil {
+			t.Fatal(fail)
+		}
+	}
+	if _, fail := call.GetRegionsDistribution("test", "broad", "phone", "cities", 1); fail != nil {
+		t.Fatal(fail)
+	}
+	if len(r.bodies) != 4 || r.methods[0] != budget.Tree {
+		t.Fatal(r.methods)
+	}
+	for i, body := range r.bodies {
+		var req map[string]any
+		if err := json.Unmarshal([]byte(body), &req); err != nil || req == nil {
+			t.Fatalf("invalid request: %s", body)
+		}
+		if _, ok := req["folderId"]; ok || req["FOLDERID"] != nil {
+			t.Errorf("unexpected folder override: %s", body)
+		}
+		switch r.methods[i] {
+		case budget.Tree:
+			if len(req) != 0 {
+				t.Errorf("expected an empty JSON object: %s", body)
+			}
+		case budget.Top, budget.Dynamics:
+			if regions, ok := req["regions"].([]any); !ok || len(regions) != 1 || regions[0] != "456" {
+				t.Errorf("country filter missing: %s", body)
+			}
+		case budget.Distribution:
+			if req["region"] != "REGION_CITIES" {
+				t.Errorf("level missing: %s", body)
+			}
+		}
+	}
 }
 
 func TestMarketScope(t *testing.T) {

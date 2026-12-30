@@ -50,7 +50,7 @@ func loadEnvironment() (*Config, error) {
 	if folder == "" && key == "" && regions == "" {
 		return c, nil
 	}
-	if !validToken(folder) {
+	if folder != "" && !validToken(folder) {
 		return nil, errors.New("YANDEX_FOLDER_ID")
 	}
 	if !validToken(key) || key == token {

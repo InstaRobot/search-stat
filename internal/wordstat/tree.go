@@ -47,8 +47,7 @@ func NewCall(ctx context.Context, client Client, ledger *budget.Ledger, cfg conf
 		if !ok {
 			return nil, &provider.Failure{Code: model.UnsupportedMarket}
 		}
-		payload, _ := json.Marshal(map[string]string{"folderId": c.folder})
-		data, fail := c.send(budget.Tree, payload)
+		data, fail := c.sendJSON(budget.Tree, map[string]any{})
 		if fail != nil {
 			return nil, fail
 		}
@@ -120,8 +119,15 @@ func (c *Call) Request(method budget.Method, fields map[string]any) ([]byte, *pr
 			req[k] = v
 		}
 	}
-	req["folderId"] = c.folder
 	req["regions"] = []string{market.id}
+	return c.sendJSON(method, req)
+}
+
+// Omit folderId to let Yandex use the service account's own folder.
+func (c *Call) sendJSON(method budget.Method, req map[string]any) ([]byte, *provider.Failure) {
+	if c.folder != "" {
+		req["folderId"] = c.folder
+	}
 	data, err := json.Marshal(req)
 	if err != nil {
 		return nil, &provider.Failure{Code: model.InvalidArgument}

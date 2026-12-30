@@ -159,18 +159,20 @@ search_stat_call search_capabilities '{"market":"RU","sources":["google_trends_r
 ## Подключение Яндекс Wordstat
 
 Сервер обращается к [методам Wordstat](https://aistudio.yandex.ru/ru/docs/search-api/concepts/wordstat)
-через Yandex Search API. Для доступа понадобятся каталог в Yandex Cloud,
-сервисный аккаунт и отдельный API-ключ.
+через Yandex Search API. Для подключения нужен API-ключ сервисного аккаунта.
+[Яндекс определяет каталог автоматически](https://aistudio.yandex.ru/ru/docs/ai-studio/api-ref/authentication).
+Если в прежней конфигурации указан `YANDEX_FOLDER_ID` или `wordstat.folder_id`,
+сервер продолжит передавать это значение. Пустое поле можно удалить.
 
 ### 1. Получите ключ
 
-1. Выберите каталог, проверьте платёжный аккаунт и скопируйте идентификатор каталога (`folderId`).
+1. Выберите каталог сервисного аккаунта и проверьте платёжный аккаунт.
 2. Выдайте сервисному аккаунту роль `search-api.webSearch.user` в этом каталоге.
 3. [Создайте API-ключ](https://aistudio.yandex.ru/ru/docs/ai-studio/operations/get-api-key)
    с областью действия `yc.search-api.execute`. Требования приведены в [примере Яндекса](https://aistudio.yandex.ru/ru/docs/search-api/operations/wordstat-gettop).
-4. В [Dokploy](#deploy-with-dokploy) заполните `YANDEX_FOLDER_ID` и `YANDEX_API_KEY`.
-   Для RU и RS шаги 2 и 3 ниже нужны только при ручной настройке регионов.
-   Для файлового режима сохраните **секретную часть** ключа
+4. В [Dokploy](#deploy-with-dokploy) задайте `YANDEX_API_KEY` и выполните **Redeploy**.
+   Для RU и RS в этом режиме шаги 2 и 3 можно пропустить.
+   В файловом режиме сохраните **секретную часть** ключа
    одной строкой в `~/.search-stat/wordstat.key`. Ограничьте права командой
    `chmod 600 "$HOME/.search-stat/wordstat.key"`. Сервер добавляет `Api-Key` сам.
 
@@ -179,17 +181,15 @@ search_stat_call search_capabilities '{"market":"RU","sources":["google_trends_r
 
 ### 2. Найдите коды стран
 
-Подставьте идентификатор каталога в первой строке. Метод
-[GetRegionsTree](https://aistudio.yandex.ru/ru/docs/search-api/api-ref/Wordstat/getRegionsTree)
+Метод [GetRegionsTree](https://aistudio.yandex.ru/ru/docs/search-api/api-ref/Wordstat/getRegionsTree)
 возвращает дерево регионов без списания за запрос. Команда выбирает узлы
 России и Сербии на любом уровне вложенности.
 
 ```sh
-FOLDER_ID='ЗАМЕНИТЕ_НА_ID_КАТАЛОГА'
 printf 'Authorization: Api-Key %s\n' "$(cat "$HOME/.search-stat/wordstat.key")" |
   curl -fsS https://searchapi.api.cloud.yandex.net/v2/wordstat/getRegionsTree \
     -H @- -H 'Content-Type: application/json' \
-    --data "$(jq -cn --arg id "$FOLDER_ID" '{folderId:$id}')" |
+    --data '{}' |
   jq '.. | objects | select(.label == "Россия" or .label == "Сербия") | {id,label}'
 ```
 
@@ -206,7 +206,6 @@ printf 'Authorization: Api-Key %s\n' "$(cat "$HOME/.search-stat/wordstat.key")" 
 ```json
 {
   "enabled": true,
-  "folder_id": "<идентификатор каталога>",
   "key_file": "wordstat.key",
   "markets": {
     "RU": {"id": "<id России>", "label": "<label России>"},
@@ -470,13 +469,12 @@ Docker Compose и база данных для этого варианта не 
 Вставьте шаблон во вкладку [Environment](https://docs.dokploy.com/docs/core/applications)
 и заполните `MCP_AUTH_TOKEN`. Сгенерируйте уникальный секрет, например командой
 `openssl rand -hex 32`. Вставляйте только значение, без слова `Bearer`.
-Оставьте обе строки `YANDEX_…` пустыми для первого запуска с Google Trends.
+Для первого запуска только с Google Trends оставьте `YANDEX_API_KEY` пустым.
 
 ```dotenv
 MCP_AUTH_TOKEN=
 GOOGLE_TRENDS_ENABLED=true
 MARKETS=RU,RS
-YANDEX_FOLDER_ID=
 YANDEX_API_KEY=
 ```
 
@@ -494,7 +492,7 @@ Build Arguments или образ. Оставьте `Create .env file` выкл�
 | `MCP_AUTH_TOKEN` | Обязательный секрет одного агента. Должен отличаться от ключа Яндекса. |
 | `GOOGLE_TRENDS_ENABLED` | `true` по умолчанию. Укажите `false`, чтобы отключить RSS. |
 | `MARKETS` | Общий список стран без повторов. По умолчанию `RU,RS`. |
-| `YANDEX_FOLDER_ID` и `YANDEX_API_KEY` | Для Wordstat нужны оба значения. Укажите ID каталога и [секретную часть API-ключа](#1-получите-ключ) без префикса `Api-Key`. |
+| `YANDEX_API_KEY` | Включает Wordstat. Укажите [секретную часть API-ключа](#1-получите-ключ) без префикса `Api-Key`. |
 | `YANDEX_REGIONS` | Необязательная JSON-карта кодов и названий регионов Wordstat. Подробности ниже. |
 | `MCP_ALLOWED_ORIGINS` | Если клиент передаёт `Origin`, перечислите разрешённые HTTPS-адреса через запятую, например `https://editor.example.org`. По умолчанию допускаются запросы без `Origin`. |
 

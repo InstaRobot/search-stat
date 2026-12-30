@@ -85,7 +85,7 @@ check_client author smoke-author smoke-editor
 check_client editor smoke-editor smoke-author
 cid=$(docker run -d --read-only -p 127.0.0.1::8080 \
     -e MCP_AUTH_TOKEN=smoke-env -e GOOGLE_TRENDS_ENABLED=true -e MARKETS=RU,RS \
-    -e YANDEX_FOLDER_ID=demo -e YANDEX_API_KEY=smoke-provider "$image")
+    -e YANDEX_API_KEY=smoke-provider "$image")
 check_access environment smoke-env smoke-provider
 
 start missing ''

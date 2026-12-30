@@ -151,16 +151,13 @@ N/A. Один владелец, нет маршрута выбора катал�
 }
 ```
 
-**Преобразование к поставщикам.** [Справка и прямые ссылки](00-references.md). Яндекс принимает POST JSON с Authorization: Api-Key и ключом из серверного файла. База https://searchapi.api.cloud.yandex.net/v2/wordstat/ . Обязательный folderId подставляет адаптер. Примеры с учебными идентификаторами.
+**Преобразование к поставщикам.** [Справка и прямые ссылки](00-references.md). Яндекс принимает POST JSON с `Authorization: Api-Key` и ключом из окружения или файла. Базовый адрес — `https://searchapi.api.cloud.yandex.net/v2/wordstat/`. Адаптер добавляет `folderId` только при явно заданном каталоге. Примеры используют учебные идентификаторы регионов.
 
 
 ```json
 {
-  "getRegionsTree": {
-    "folderId": "demo"
-  },
+  "getRegionsTree": {},
   "topRequests": {
-    "folderId": "demo",
     "phrase": "\"[!мобильный !интернет]\"",
     "numPhrases": "50",
     "regions": [
@@ -171,7 +168,6 @@ N/A. Один владелец, нет маршрута выбора катал�
     ]
   },
   "dynamics": {
-    "folderId": "demo",
     "phrase": "мобильный интернет",
     "period": "PERIOD_MONTHLY",
     "fromDate": "2026-11-01T00:00:00Z",
@@ -184,7 +180,6 @@ N/A. Один владелец, нет маршрута выбора катал�
     ]
   },
   "regions": {
-    "folderId": "demo",
     "phrase": "мобильный интернет",
     "devices": [
       "DEVICE_ALL"

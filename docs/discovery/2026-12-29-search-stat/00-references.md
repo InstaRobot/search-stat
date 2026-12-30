@@ -54,11 +54,12 @@ N/A. Макетов нет. Структура данных важнее виз�
 | [GetTop](https://aistudio.yandex.ru/ru/docs/search-api/api-ref/Wordstat/getTop) · `topRequests` | Одна `phrase`, до 400 символов, `numPhrases` от 1 до 2000, регионы и устройства | `totalCount` за скользящие 30 дней, `results` с исходными словами, `associations` с другими формулировками. У каждого элемента свои `phrase` и `count` |
 | [GetDynamics](https://aistudio.yandex.ru/ru/docs/search-api/api-ref/Wordstat/getDynamics) · `dynamics` | Одна фраза, период, начальная и опциональная конечная даты RFC 3339, регионы и устройства | Точки `date`, `count` и `share`. Доля показывает, какую часть всех запросов к Яндексу занимает группа фраз |
 | [GetRegionsDistribution](https://aistudio.yandex.ru/ru/docs/search-api/api-ref/Wordstat/getRegionsDistribution) · `regions` | Фраза, устройства, уровень `REGION_CITIES`, `REGION_REGIONS` или `REGION_ALL` | По каждому региону за 30 дней — число, доля и `affinityIndex`. Последний сравнивает региональную долю с долей по стране |
-| [GetRegionsTree](https://aistudio.yandex.ru/ru/docs/search-api/api-ref/Wordstat/getRegionsTree) · `getRegionsTree` | `folderId` каталога | Дерево `regions` с узлами `id`, `label`, `children` для разрешения названий и проверки фактической поддержки |
+| [GetRegionsTree](https://aistudio.yandex.ru/ru/docs/search-api/api-ref/Wordstat/getRegionsTree) · `getRegionsTree` | По умолчанию `{}` | Дерево `regions` с узлами `id`, `label`, `children` для разрешения названий и проверки фактической поддержки |
 
 [Подключение и фильтры](https://aistudio.yandex.ru/ru/docs/search-api/operations/wordstat-gettop).
-На стороне сервиса нужны каталог, сервисный аккаунт с ролью `search-api.webSearch.user`
-и ключ с областью `yc.search-api.execute` либо IAM-токен. Агенту эти данные не передаются.
+Сервис использует API-ключ с областью `yc.search-api.execute` для сервисного аккаунта
+с ролью `search-api.webSearch.user`. [Каталог определяется автоматически](https://aistudio.yandex.ru/ru/docs/ai-studio/api-ref/authentication).
+Агенту ключ Яндекса не передаётся.
 В `GetTop` и `GetDynamics` можно указать до 100 регионов и до трёх типов устройств.
 Без фильтра региона данные глобальные. Все устройства задаются `DEVICE_ALL`, отдельные —
 `DEVICE_DESKTOP`, `DEVICE_PHONE`, `DEVICE_TABLET`. По умолчанию топ содержит до 50 фраз.

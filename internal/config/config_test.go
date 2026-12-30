@@ -54,6 +54,21 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestFileWordstatWithoutFolder(t *testing.T) {
+	for name, folder := range map[string]string{"omitted": "", "empty": `"folder_id":"",`} {
+		t.Run(name, func(t *testing.T) {
+			fixture(t, strings.Replace(valid, `"folder_id":"private-folder",`, folder, 1), "two")
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !cfg.Wordstat.Enabled || cfg.Wordstat.Key != "provider-secret" || cfg.Wordstat.FolderID != "" {
+				t.Fatal("expected Wordstat without a folder override")
+			}
+		})
+	}
+}
+
 func TestDisabled(t *testing.T) {
 	fixture(t, `{"listen":"0.0.0.0:8080","allowed_origins":[],"agents":[{"id":"a","key_file":"keys/a"}],"wordstat":{"enabled":false,"key_file":"missing"},"google_trends_rss":{"enabled":false,"markets":["RS"]}}`, "two")
 	c, err := Load()
@@ -78,7 +93,7 @@ func TestInvalid(t *testing.T) {
 		{"duplicate id", "author", "editor", "agents.id"},
 		{"missing", "keys/a", "private-path", "agents.key_file"},
 		{"same file", "keys/b", "keys/a", "agents.key_file"},
-		{"folder", "private-folder", "", "wordstat.folder_id"},
+		{"folder", "private-folder", " ", "wordstat.folder_id"},
 		{"provider key", "keys/provider", "", "wordstat.key_file"},
 		{"region", "Россия", " ", "wordstat.markets"},
 		{"no mapping", `{"RU":{"id":"123","label":"Россия"}}`, "{}", "wordstat.markets"},
