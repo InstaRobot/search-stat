@@ -184,6 +184,45 @@ func vectorTransport(code string) transport {
 	}
 }
 
+func TestEmergingZeroBaseOverMCP(t *testing.T) {
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/v2/wordstat/dynamics" {
+			return normal(r)
+		}
+		var points []string
+		for i := range 24 {
+			date := time.Date(2024, 12, 1, 0, 0, 0, 0, time.UTC).AddDate(0, i, 0)
+			count := 0
+			if i >= 21 {
+				count = 10
+			}
+			points = append(points, fmt.Sprintf(`{"date":%q,"count":"%d"}`, date.Format(time.RFC3339), count))
+		}
+		return response(`{"results":[` + strings.Join(points, ",") + `]}`), nil
+	}, false)
+	got := rawCall(t, s, "topic_candidates", object{"market": "RU", "seeds": []string{"новинка"}, "rankings": []string{"growing", "emerging"}, "ranking_priority": "emerging", "max_depth": 1})
+	lists := got["rankings"].(object)
+	row := got["candidates"].([]any)[0].(object)
+	changes := row["changes"].(object)
+	if len(lists["growing"].([]any)) != 0 || !reflect.DeepEqual(lists["emerging"], []any{row["id"]}) || changes["yoy_pct"] != nil || changes["delta_previous"] != 30.0 || row["peak_month"] != nil {
+		t.Fatal(got)
+	}
+}
+
+func TestEmergingRankingAndVolumeOnly(t *testing.T) {
+	s := testServer(t, vectorTransport(""), false)
+	args := object{"market": "RU", "seeds": []string{"интернет в турции"}, "rankings": []string{"overall"}, "volume_weight": 1, "max_depth": 1}
+	out := rawCall(t, s, "topic_candidates", args)
+	if out["usage"].(object)["dynamics"] != 0.0 || len(out["rankings"].(object)["overall"].([]any)) != 2 {
+		t.Fatal(out)
+	}
+	args["rankings"] = []string{"emerging"}
+	out = rawCall(t, s, "topic_candidates", args)
+	if out["usage"].(object)["dynamics"] != 2.0 || len(out["rankings"].(object)["emerging"].([]any)) != 0 {
+		t.Fatal(out)
+	}
+}
+
 func TestUnrelatedTrendKeepsHistoryBudget(t *testing.T) {
 	wordstat := vectorTransport("")
 	s := testServer(t, func(r *http.Request) (*http.Response, error) {

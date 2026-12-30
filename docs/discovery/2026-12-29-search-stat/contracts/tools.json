@@ -2007,7 +2007,7 @@
               "language"
             ],
             "additionalProperties": false,
-            "description": "Применяется только при include_google_trends=true. Язык словаря выбирает формы. Исключение сильнее включения."
+            "description": "Для RSS. Словари ru и sr ограничены, незнакомые слова сравниваются целиком. Для sr учитываются оба алфавита и написания без диакритики. Остальные языки используют literal_only. Исключение сильнее включения. Заголовки с операторами Wordstat пропускаются."
           },
           "rankings": {
             "type": "array",
@@ -2016,25 +2016,28 @@
                 "overall",
                 "popular",
                 "growing",
-                "seasonal"
+                "seasonal",
+                "emerging"
               ]
             },
             "uniqueItems": true,
             "minItems": 1,
-            "maxItems": 4,
+            "maxItems": 5,
             "default": [
               "overall",
               "popular",
               "growing",
               "seasonal"
-            ]
+            ],
+            "description": "Добавьте emerging для тем с нулевой базой год назад и приростом к предыдущему окну. Сортировка по абсолютному приросту к предыдущему окну."
           },
           "ranking_priority": {
             "enum": [
               "overall",
               "popular",
               "growing",
-              "seasonal"
+              "seasonal",
+              "emerging"
             ],
             "description": "Приоритет расширения из выбранных рейтингов. По умолчанию overall при наличии, иначе первый выбранный."
           },
@@ -2057,7 +2060,7 @@
             "minimum": 0,
             "maximum": 1,
             "default": 0.5,
-            "description": "Вес объёма в общем балле от 0 до 1."
+            "description": "Вес объёма в общем балле. При 1 для overall достаточно частотности за 30 дней."
           },
           "min_volume": {
             "type": "integer",
@@ -2683,6 +2686,16 @@
                 "maxItems": 10000
               },
               "seasonal": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                },
+                "minItems": 0,
+                "maxItems": 10000
+              },
+              "emerging": {
                 "type": "array",
                 "items": {
                   "type": "string",

@@ -28,6 +28,7 @@ func (w Windows) Season(points []model.Point) Season {
 	// Twelve valid JSON counts and 12 times any single count fit in int64.
 	var years [2][12]int64
 	var totals [2]int64
+	var firstHalfActive [2]int
 	for i := range 24 {
 		d := first.AddDate(0, i, 0)
 		n := counts[d.Format(time.DateOnly)]
@@ -36,8 +37,17 @@ func (w Windows) Season(points []model.Point) Season {
 		}
 		years[i/12][d.Month()-1] = *n
 		totals[i/12] += *n
+		if i%12 < 6 && *n > 0 {
+			firstHalfActive[i/12]++
+		}
 	}
 	if totals[0] == 0 || totals[1] == 0 {
+		return Season{}
+	}
+
+	// A late launch can look like a peak against months of zero demand.
+	// Retain narrow annual events with a similarly quiet first half.
+	if firstHalfActive[0] == 0 && firstHalfActive[1] >= 3 {
 		return Season{}
 	}
 

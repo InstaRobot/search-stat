@@ -48,11 +48,11 @@ func TestFilterLanguages(t *testing.T) {
 	}{
 		{"sr", "mobilni internet", "Mobilne internetom", true},
 		{"sr", "мобилна интернет", "мобилног интернету", true},
-		{"sr", "mobilna", "мобилна", false},
+		{"sr", "mobilna", "мобилна", true},
 		{"sr", "интернет", "интернете", false},
-		{"ru", "интернет", "интернету", false},
+		{"ru", "интернет", "интернету", true},
 		{"ru", "ёлка", "елка", false},
-		{"sr", "čaj", "caj", false},
+		{"sr", "čaj", "caj", true},
 		{"en", "связь", "связи", false},
 		{"en", "5G", "новости 5g", true},
 		{"", "интернет", "интернета", false},
@@ -68,6 +68,21 @@ func TestFilterLanguages(t *testing.T) {
 		}
 		if got := f.Warning(); got != warning {
 			t.Errorf("%s warning %q want %q", tc.lang, got, warning)
+		}
+	}
+}
+
+func TestTravelTrendFilter(t *testing.T) {
+	ru := NewFilter("ru", []string{"интернет в турции"}, []string{"роуминг", "мобильный"}, []string{"вакансия"})
+	for title, want := range map[string]string{"Турция": "турции", "о роуминге": "роуминг", "мобильных": "мобильный", "мобильное": "мобильный", "мобильным": "мобильный", "вакансия в роуминге": ""} {
+		if got := ru.Match(title); got != want {
+			t.Errorf("%s => %s", title, got)
+		}
+	}
+	sr := NewFilter("sr", nil, []string{"mobilni internet", "Niš", "Đorđe", "ljubav", "putovanje"}, []string{"posao"})
+	for title, want := range map[string]string{"Мобилног интернета": "mobilni internet", "Ниш": "Niš", "Nis": "Niš", "Ђорђе": "Đorđe", "Djordje": "Đorđe", "Љубав": "ljubav", "путовања": "putovanje", "посао у нишу": "", "послови mobilni internet": "", "ниша": ""} {
+		if got := sr.Match(title); got != want {
+			t.Errorf("%s => %s", title, got)
 		}
 	}
 }

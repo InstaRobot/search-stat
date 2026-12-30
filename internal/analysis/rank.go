@@ -41,7 +41,7 @@ func (r RankInput) comparison(compare string) (*float64, *int64) {
 // Reasons describe eligibility before truncation. The input order is preserved.
 func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]Assessment) {
 	details := make(map[string]Assessment, len(rows))
-	var popular, growing, seasonal, overall []RankInput
+	var popular, growing, emerging, seasonal, overall []RankInput
 	var maxCount int64
 	for _, r := range rows {
 		reasons := []string{}
@@ -59,9 +59,15 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 			popular = append(popular, r)
 			reasons = append(reasons, "popular")
 			pct, delta := r.comparison(opts.Compare)
-			if pct != nil {
+			if pct != nil || opts.VolumeWeight == 1 {
 				overall = append(overall, r)
 				maxCount = max(maxCount, *r.Count30D)
+			}
+			// A zero year-ago base is different from a gap. Require a
+			// positive absolute change over the immediately preceding window.
+			if r.YearAgo != nil && *r.YearAgo == 0 && r.DeltaPrevious != nil && *r.DeltaPrevious > 0 {
+				emerging = append(emerging, r)
+				reasons = append(reasons, "emerging")
 			}
 			if r.ChangePct != nil && r.YoYPct != nil && delta != nil {
 				growth := min(*r.ChangePct, *r.YoYPct)
@@ -87,7 +93,13 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 			volume = math.Log1p(float64(*r.Count30D)) / denominator
 		}
 		pct, _ := r.comparison(opts.Compare)
-		growth := min(1, max(0, *pct/100))
+		// Squared demand ratios give reciprocal changes complementary
+		// scores (doubling 0.8, halving 0.2) without clipping at +100%.
+		var growth float64
+		if pct != nil {
+			ratio := 1 + *pct/100
+			growth = ratio * ratio / (1 + ratio*ratio)
+		}
 		score := 100 * (opts.VolumeWeight*volume + (1-opts.VolumeWeight)*growth)
 		d := details[r.ID]
 		d.Score = &score
@@ -97,6 +109,7 @@ func Rank(rows []RankInput, opts RankOptions) (map[string][]string, map[string]A
 	return map[string][]string{
 		"popular":  orderedIDs(popular, opts.ResultLimit, func(r RankInput) int64 { return *r.Count30D }),
 		"growing":  orderedIDs(growing, opts.ResultLimit, func(r RankInput) int64 { _, delta := r.comparison(opts.Compare); return *delta }),
+		"emerging": orderedIDs(emerging, opts.ResultLimit, func(r RankInput) int64 { return *r.DeltaPrevious }),
 		"seasonal": orderedIDs(seasonal, opts.ResultLimit, func(r RankInput) float64 { return *r.SeasonIndex }),
 		"overall":  orderedIDs(overall, opts.ResultLimit, func(r RankInput) float64 { return *details[r.ID].Score }),
 	}, details

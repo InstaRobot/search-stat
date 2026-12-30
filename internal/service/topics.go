@@ -129,7 +129,7 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 		return o, &model.Issue{Source: model.Service, Code: model.InvalidArgument, Message: "Invalid topic ranking or limit"}
 	}
 	for i, name := range in.Rankings {
-		if !slices.Contains([]string{"popular", "overall", "seasonal", "growing"}, name) || slices.Contains(in.Rankings[:i], name) {
+		if !slices.Contains([]string{"popular", "overall", "seasonal", "growing", "emerging"}, name) || slices.Contains(in.Rankings[:i], name) {
 			return o, &model.Issue{Source: model.Service, Code: model.InvalidArgument, Message: "Invalid rankings"}
 		}
 	}
@@ -307,6 +307,7 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 			}
 		}
 		// Round only the response, after ranking with full precision.
+		row.SeasonIndex = rounded(row.SeasonIndex)
 		row.ChangePct, row.YoYPct = rounded(row.ChangePct), rounded(row.YoYPct)
 		out.Candidates = append(out.Candidates, Topic{
 			ID: row.ID, Phrase: row.Phrase, Depth: row.Depth, Origins: origins, Count30D: row.Count30D,
@@ -338,5 +339,9 @@ func rounded(value *float64) *float64 {
 	if value == nil {
 		return nil
 	}
-	return new(math.Round(*value*100) / 100)
+	v := math.Round(*value*100) / 100
+	if v == 0 {
+		return new(float64)
+	}
+	return &v
 }

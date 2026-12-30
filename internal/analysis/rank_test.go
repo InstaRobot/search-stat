@@ -24,8 +24,8 @@ func TestRankExample(t *testing.T) {
 	if !slices.Equal(lists["popular"], []string{"a", "b"}) || !slices.Equal(lists["growing"], []string{"b"}) || !slices.Equal(lists["overall"], []string{"b", "a"}) || lists["seasonal"] == nil || len(lists["seasonal"]) != 0 {
 		t.Fatal(lists)
 	}
-	checkNumber(t, detail["a"].Score, 50.0)
-	if math.Abs(*detail["b"].Score-64.76484845748969) > 1e-10 || !slices.Equal(detail["b"].Reasons, []string{"popular", "growing"}) {
+	checkNumber(t, detail["a"].Score, 69.51219512195122)
+	if math.Abs(*detail["b"].Score-74.3802330728743) > 1e-10 || !slices.Equal(detail["b"].Reasons, []string{"popular", "growing"}) {
 		t.Fatal(detail)
 	}
 	rows[1].Season = Season{PeakMonth: new(int64(7)), SeasonIndex: new(2.0)}
@@ -50,14 +50,49 @@ func TestRankWeightsAndMissingData(t *testing.T) {
 	c.Count30D = nil
 	for _, weight := range []float64{0, 1} {
 		lists, d := Rank([]RankInput{a, b, c}, RankOptions{VolumeWeight: weight})
-		checkNumber(t, d["a"].Score, 100*(1-weight))
+		if weight == 1 {
+			if !slices.Equal(lists["overall"], []string{"b", "a"}) {
+				t.Fatal(lists)
+			}
+			checkNumber(t, d["b"].Score, 100)
+			checkNumber(t, d["a"].Score, 0)
+			continue
+		}
+		if math.Abs(*d["a"].Score-100*6.25/7.25) > 1e-10 {
+			t.Fatal(*d["a"].Score)
+		}
 		if !slices.Equal(lists["overall"], []string{"a"}) || !slices.Equal(lists["popular"], []string{"b", "a"}) || d["b"].Score != nil || !slices.Contains(d["b"].Reasons, "zero_base") || d["c"].Score != nil {
 			t.Fatal(lists, d)
 		}
 	}
 	a.Count30D = new(int64(1))
 	_, d := Rank([]RankInput{a, b}, RankOptions{VolumeWeight: 1, MinVolume: 1})
-	checkNumber(t, d["a"].Score, 100.0)
+	if math.Abs(*d["a"].Score-100*math.Log1p(1)/math.Log1p(100)) > 1e-10 {
+		t.Fatal(*d["a"].Score)
+	}
+}
+
+func TestExtremeGrowthAndEmerging(t *testing.T) {
+	fresh := rankRow("fresh", 100, 25, 0, 20, 100)
+	fresh.YoYPct = nil
+	fresh.YearReason = model.ZeroBase
+	fresh.YearAgo = new(int64(0))
+	missing := rankRow("missing", 100, 25, 0, 20, 100)
+	missing.YoYPct = nil
+	missing.YearReason = model.MissingPeriod
+	falling := rankRow("falling", 100, -20, 0, -25, 100)
+	falling.YoYPct = nil
+	falling.YearReason = model.ZeroBase
+	falling.YearAgo = new(int64(0))
+	lists, details := Rank([]RankInput{fresh, missing, falling}, RankOptions{Compare: "year_ago"})
+	if !slices.Equal(lists["emerging"], []string{"fresh"}) || len(lists["growing"]) != 0 || details["fresh"].Score != nil || !slices.Contains(details["fresh"].Reasons, "emerging") {
+		t.Fatal(lists, details)
+	}
+	rows := []RankInput{rankRow("a", 10, -99, 1, -99, 1), rankRow("b", 10, -1, 1, -1, 1), rankRow("c", 10, 100, 1, 100, 1), rankRow("d", 10, 5000, 1, 5000, 1)}
+	lists, _ = Rank(rows, RankOptions{})
+	if !slices.Equal(lists["overall"], []string{"d", "c", "b", "a"}) {
+		t.Fatal(lists)
+	}
 }
 
 func TestRankIndependentOrder(t *testing.T) {

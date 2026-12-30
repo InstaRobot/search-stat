@@ -14,7 +14,24 @@ import (
 //go:embed lexicon.json
 var lexiconJSON []byte
 
+// Fold only RSS comparison keys. Preserve original titles, matched
+// terms and actual Wordstat queries, including their alphabet and accents.
+var serbian = strings.NewReplacer(
+	"а", "a", "б", "b", "в", "v", "г", "g", "д", "d", "ђ", "dj", "е", "e", "ж", "z", "з", "z", "и", "i",
+	"ј", "j", "к", "k", "л", "l", "љ", "lj", "м", "m", "н", "n", "њ", "nj", "о", "o", "п", "p", "р", "r",
+	"с", "s", "т", "t", "ћ", "c", "у", "u", "ф", "f", "х", "h", "ц", "c", "ч", "c", "џ", "dz", "ш", "s",
+	"đ", "dj", "ž", "z", "ć", "c", "č", "c", "š", "s",
+)
+
 var dictionaries = loadDictionaries()
+
+func normalize(lang, word string) string {
+	word = strings.ToLower(word)
+	if lang == "sr" {
+		return serbian.Replace(word)
+	}
+	return word
+}
 
 func loadDictionaries() map[string]map[string]string {
 	var groups map[string][][]string
@@ -26,7 +43,7 @@ func loadDictionaries() map[string]map[string]string {
 		forms := make(map[string]string)
 		for _, class := range classes {
 			for _, word := range class {
-				forms[word] = class[0]
+				forms[normalize(lang, word)] = normalize(lang, class[0])
 			}
 		}
 		result[lang] = forms
@@ -41,12 +58,13 @@ type term struct {
 
 // Filter holds the terms of one invocation. Only the embedded forms are shared.
 type Filter struct {
+	language         string
 	forms            map[string]string
 	include, exclude []term
 }
 
 func NewFilter(language string, seeds, include, exclude []string) Filter {
-	f := Filter{forms: dictionaries[language]}
+	f := Filter{language: language, forms: dictionaries[language]}
 	f.include = f.phrases(include)
 	f.exclude = f.phrases(exclude)
 	const ruStop = "в и на для по из от с как"
@@ -76,7 +94,7 @@ func tokens(text string) []string {
 }
 
 func (f Filter) key(word string) string {
-	word = strings.ToLower(word)
+	word = normalize(f.language, word)
 	if base, ok := f.forms[word]; ok {
 		return base
 	}

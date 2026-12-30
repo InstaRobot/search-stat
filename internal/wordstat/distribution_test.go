@@ -46,7 +46,7 @@ func TestDistribution(t *testing.T) {
 	}
 	for _, limit := range []int{1, 2} {
 		rows, f := c.GetRegionsDistribution("test", "broad", "phone", "all", limit)
-		if f != nil || len(rows) != limit || rows[0].RegionID != "124" || rows[0].Count30D != 80 || rows[0].Share != nil || rows[0].AffinityIndex != nil || limit == 2 && rows[1].Count30D != 21 {
+		if f != nil || len(rows) != limit || rows[0].RegionID != "124" || rows[0].Count30D != 80 || rows[0].Share != nil || rows[0].AffinityIndex != nil || limit == 2 && (rows[1].Count30D != 21 || *rows[1].AffinityIndex != 170) {
 			t.Fatal(rows, f)
 		}
 	}

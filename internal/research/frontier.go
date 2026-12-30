@@ -130,6 +130,9 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 }
 
 func (r *Result) checkHistory(ctx context.Context, o Options, layer []analysis.RankInput, halt model.Code) model.Code {
+	needsHistory := slices.ContainsFunc(o.Rankings, func(name string) bool {
+		return name != "popular" && (name != "overall" || o.Rank.VolumeWeight != 1)
+	})
 	for i := range layer {
 		row := &layer[i]
 
@@ -137,7 +140,7 @@ func (r *Result) checkHistory(ctx context.Context, o Options, layer []analysis.R
 			halt = model.Deadline
 		}
 		switch {
-		case len(o.Rankings) == 1 && o.Priority == "popular":
+		case !needsHistory:
 			row.History = model.Skipped
 		case halt != "":
 			row.History = model.Skipped

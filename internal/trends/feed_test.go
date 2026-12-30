@@ -84,6 +84,16 @@ func TestParseFeed(t *testing.T) {
 	}
 }
 
+func TestOptionalTrafficAndZones(t *testing.T) {
+	for zone, want := range map[string]string{"UTC": "16", "PST": "00", "PDT": "23", "-0700": "23"} {
+		xml := `<rss xmlns:g="https://trends.google.com/trending/rss"><channel><item><title>A</title><pubDate>Tue, 29 Dec 2026 16:00:00 ` + zone + `</pubDate><g:approx_traffic/></item></channel></rss>`
+		items, fail := parseFeed([]byte(xml), "RU")
+		if fail != nil || len(items) != 1 || items[0].ApproxTraffic != nil || items[0].PublishedAt == nil || (*items[0].PublishedAt)[11:13] != want {
+			t.Errorf("%s: %v %v", zone, items, fail)
+		}
+	}
+}
+
 func TestInvalidFeed(t *testing.T) {
 	for _, data := range []string{
 		"<rss><channel>", "<rss/>", "<html><channel/></html>", "<rss><channel/><channel/></rss>",
@@ -92,6 +102,7 @@ func TestInvalidFeed(t *testing.T) {
 		"<rss><channel><link>?geo=RS&amp;geo=RU</link></channel></rss>",
 		"<rss><channel><item/></channel></rss>",
 		"<rss><channel><item><title>  </title></item></channel></rss>",
+		"<rss><channel><item><title>A</title><pubDate>Tue, 29 Dec 2026 16:00:00 XXX</pubDate></item></channel></rss>",
 		"<rss><channel><item><title>A</title><pubDate>bad</pubDate></item></channel></rss>",
 	} {
 		if items, f := parseFeed([]byte(data), "RS"); items != nil || f == nil || f.Code != model.InvalidProviderData {

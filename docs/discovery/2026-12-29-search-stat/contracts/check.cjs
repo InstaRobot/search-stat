@@ -59,7 +59,8 @@ for (const [name, [input, output]] of registry) {
       assert.equal(m.change_pct, 100 * m.delta_previous / m.previous)
       assert.equal(m.yoy_pct, 100 * m.delta_year / m.year_ago)
       const v = Math.log1p(c.count_30d) / Math.log1p(max)
-      const g = Math.min(1, Math.max(0, m.change_pct / 100))
+      const ratio = m.recent / (r.comparison === 'year_ago' ? m.year_ago : m.previous)
+      const g = ratio ** 2 / (1 + ratio ** 2)
       assert.equal(c.score, Number((100 * (r.volume_weight * v + (1 - r.volume_weight) * g)).toFixed(2)))
     }
   }

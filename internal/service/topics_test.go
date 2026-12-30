@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -68,6 +69,14 @@ func topicFixture(t *testing.T) (TopicsService, *topicClient, TopicsInput) {
 	in := TopicsInput{Market: "RU", Seeds: []string{"чай"}, MaxDepth: 1}
 	in.TrendFilter.Language = "ru"
 	return TopicsService{m, c, config.GoogleTrendsRSS{Source: config.Source{Enabled: true}, Markets: map[string]bool{"RU": true}}}, c, in
+}
+func TestRoundedMetrics(t *testing.T) {
+	if v := rounded(new(-0.001)); v == nil || *v != 0 || math.Signbit(*v) {
+		t.Fatal("expected positive zero")
+	}
+	if v := rounded(new(24.0 / 13)); v == nil || *v != 1.85 {
+		t.Fatal(v)
+	}
 }
 func TestTopicHistory(t *testing.T) {
 	s, c, in := topicFixture(t)

@@ -118,15 +118,25 @@ func parseFeed(data []byte, market string) ([]Item, *provider.Failure) {
 		if strings.TrimSpace(row.Title) == "" || utf8.RuneCountInString(row.Title) > 1024 {
 			return nil, invalid
 		}
-		if row.Traffic != nil && (strings.TrimSpace(*row.Traffic) == "" || utf8.RuneCountInString(*row.Traffic) > 400) {
+		if row.Traffic != nil && strings.TrimSpace(*row.Traffic) == "" {
+			row.Traffic = nil
+		}
+		if row.Traffic != nil && utf8.RuneCountInString(*row.Traffic) > 400 {
 			return nil, invalid
 		}
 		items[i] = Item{Title: row.Title, ApproxTraffic: row.Traffic}
 		if row.Date != nil {
 			date := strings.TrimSpace(*row.Date)
-			// Go treats unknown zone abbreviations as UTC. Accept only explicit offsets or GMT.
-			if prefix, ok := strings.CutSuffix(date, " GMT"); ok {
-				date = prefix + " +0000"
+			// Never let time.Parse silently interpret unknown abbreviations as UTC.
+			if i := strings.LastIndexByte(date, ' '); i >= 0 {
+				switch date[i+1:] {
+				case "GMT", "UTC":
+					date = date[:i] + " +0000"
+				case "PST":
+					date = date[:i] + " -0800"
+				case "PDT":
+					date = date[:i] + " -0700"
+				}
 			}
 			t, err := time.Parse("Mon, 2 Jan 2006 15:04:05 -0700", date)
 			if err != nil {

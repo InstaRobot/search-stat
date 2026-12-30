@@ -1,7 +1,7 @@
 {
   "results": [
     {"region":"457","count":"900"},
-    {"region":"125","count":"21","share":"0.02","affinityIndex":"1.7"},
+    {"region":"125","count":"21","share":"0.02","affinityIndex":"170"},
     {"region":"123","count":"700"},
     {"region":"124","count":"80"},
     {"region":"999","count":"600"}

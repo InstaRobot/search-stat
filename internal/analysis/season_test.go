@@ -17,6 +17,22 @@ func seasonHistory() (Windows, []model.Point) {
 	return w, points
 }
 
+func TestLateLaunchIsNotASeason(t *testing.T) {
+	w, p := seasonHistory()
+	for _, pt := range p[:11] {
+		*pt.Count = 0
+	}
+	*p[23].Count = 300
+	if s := w.Season(p); s.PeakMonth != nil || s.SeasonIndex != nil {
+		t.Fatal(s)
+	}
+	// A narrow annual event with the same inactive months is still seasonal.
+	for _, pt := range p[12:23] {
+		*pt.Count = 0
+	}
+	checkNumber(t, w.Season(p).PeakMonth, 11)
+}
+
 func TestRecurringJuly(t *testing.T) {
 	w, p := seasonHistory()
 	*p[7].Count = 200
