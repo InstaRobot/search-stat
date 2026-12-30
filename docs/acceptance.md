@@ -80,6 +80,23 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 В тестах поставщиков заменяли локальные транспорты, в контейнере источники отключены.
 Повторный запуск `sh scripts/release-check.sh` подтвердил результат выше для RU и RS.
 
+## Повторная локальная проверка 30 декабря 2026 года
+
+После исправлений по ревью прошли `make check`, включая `go vet` и тесты с проверкой
+гонок, `scripts/coverage.sh` с покрытием 96,3% операторов внутренних пакетов,
+`scripts/container-smoke.sh` и `scripts/release-check.sh`. Образ с закреплённым
+digest прошёл проверку файлового режима и переменных окружения. Все 19 примеров
+контракта и семь наборов некорректных аргументов прошли проверку.
+
+| Сценарий на тестовых данных | Результат |
+|---|---|
+| Нулевой лимит расходов или отправок | Все четыре платных инструмента завершаются без обращений к дереву, RSS и платным методам |
+| Первое успешное обращение и последующий отказ Wordstat | Результат сохранён, следующие обращения после 401, 403, 429, 400, 404 и 302 остановлены |
+| Одновременные резервы одного агента | При 100 попытках и суточной квоте 20 копеек прошло 10 резервов по 2 копейки |
+| Медленное подключение | Быстрое соединение не ждёт завершения чужого TLS, интервал отправок остаётся не меньше 100 мс |
+| Новая тема с нулевой базой | Рост с 0 до 30 попал в `emerging`, годовой процент остался `null` |
+| Сравнение только объёма | `overall` с весом объёма 1 обошёлся без запросов истории |
+
 ## Матрица локальной приёмки
 
 В каждой строке указаны тесты для двух [критериев требования](discovery/2026-12-29-search-stat/13-tickets.json).
@@ -91,19 +108,19 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 | FR-001 | Version | FormatCheckRejectsUnformattedFile |
 | FR-002 | Load | Invalid, ProviderKeyMustDifferFromAgentKeys |
 | FR-003 | CandidateEvidence | RequestKeys |
-| FR-004 | ExactBudget, DialFailurePreservesNextPhraseBudget | UnlimitedMoney |
-| FR-005 | SharedLimits, WordstatPacesWritesAfterConnectionSetup, WordstatPacesDelayedWrite | SingleAttempt, NetworkFailures, FailureBeforeConnection, StalledTLSHandshake, DisconnectAfterSendKeepsCharge, RSSDisconnectDoesNotReplay |
+| FR-004 | ExactBudget, DialFailurePreservesNextPhraseBudget, NoNetworkWhenNothingAffordable, ServerBudgets, ConcurrentQuota, DailyLimit | UnlimitedMoney |
+| FR-005 | CanceledWhileConnected, SharedLimits, WordstatPacesWritesAfterConnectionSetup, WordstatPacesDelayedWrite | StopWordstatBatch, StopWordstatHistory, SingleAttempt, NetworkFailures, FailureBeforeConnection, StalledTLSHandshake, DisconnectAfterSendKeepsCharge, RSSDisconnectDoesNotReplay |
 | FR-006 | MarketScope, ReleaseMarket | NoGlobalFallback |
 | FR-007 | Expression | ExpressionRestrictions, KeywordHistory |
 | FR-008 | TopEvidence | InvalidTop |
 | FR-009 | RollingExact, AC024_1_Clients | RollingMiss, ExactDuplicateCounts, AC024_1_Clients |
 | FR-010 | MonthlyHistory | MonthlyHistory, HistoryConflict |
 | FR-011 | Distribution | Distribution |
-| FR-012 | SerbianFeed | FeedFailures, InvalidFeed |
-| FR-013 | FilterPhrases | FilterPerCall |
+| FR-012 | SerbianFeed, OptionalTrafficAndZones | FeedFailures, InvalidFeed |
+| FR-013 | FilterPhrases, TravelTrendFilter | FilterPerCall |
 | FR-014 | DemandWindows | IndependentBases, WindowLimits |
-| FR-015 | RecurringJuly | UnknownSeason, SeasonThresholdAndTie, SeasonThresholdLargeCounts |
-| FR-016 | RankExample | RankExample |
+| FR-015 | RecurringJuly | LateLaunchIsNotASeason, UnknownSeason, SeasonThresholdAndTie, SeasonThresholdLargeCounts |
+| FR-016 | RankExample, ExtremeGrowthAndEmerging | RankExample, EmergingZeroBaseOverMCP, EmergingRankingAndVolumeOnly |
 | FR-017 | DepthCycle | LastCallPriority, ExactCandidateLimit |
 | FR-018 | TopicHistory | TopicsOptionalFeed, BlankTrendFilterBeforeLookup, DuplicateSeedFailureIndex, HistoryCountsDispatchesAndPreservesValidWindow |
 | FR-019 | FreeCapabilities | FreeCapabilities |
@@ -115,7 +132,18 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 | FR-025 | container-smoke.sh (author и editor) | container-smoke.sh (missing) |
 | FR-026 | ReleaseMarket, AC026_ReleaseReport/both | AC026_ReleaseReport/missing, AC026_ReleaseReport/failed |
 
-## Протокол реальной проверки
+## Проверка реальных лент Google Trends
+
+30 декабря 2026 года локальный Docker-контейнер с одним токеном MCP
+выполнил `google_trending_now` с `limit=10`. Ключ Wordstat не использовался.
+Это отдельная проверка доступности лент до внесения исправлений по ревью.
+
+| Рынок | Время UTC | Статус | Получено тем | Чтений RSS | Платных отправок |
+|---|---|---|---:|---:|---:|
+| RU | 07:43:10 | ok | 10 | 1 | 0 |
+| RS | 07:43:11 | ok | 10 | 1 | 0 |
+
+## Протокол реальной проверки Wordstat и совместного подбора тем
 
 Заполнять только после отдельного разрешения владельца на платные пробы.
 Указать версию сборки, дату согласования и проверяющего. Для каждого вызова
@@ -140,7 +168,8 @@ Go 1.27.5, darwin/arm64. После исправлений по итогам р�
 |---|---|---|
 | API и тариф | Нет | Нет |
 | Точность | Нет | Нет |
-| Покрытие страны и RSS | Нет | Нет |
+| Лента Google Trends RSS отдельно | Да | Да |
+| Покрытие страны в Wordstat и совместный подбор с RSS | Нет | Нет |
 
 До допуска также подтвердить оба профиля MCP через реальный HTTPS, отзыв ключа,
 недоступность служебных маршрутов извне и отсутствие секретов в журналах.

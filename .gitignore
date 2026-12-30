@@ -3,3 +3,7 @@
 .env
 .env.*
 !.env.example
+/.ralphex/
+/docs/code-review-prompt.md
+/docs/code-review-report.md
+.DS_Store
