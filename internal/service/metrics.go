@@ -200,7 +200,11 @@ func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.History
 		if code != "" {
 			row.Reason = &code
 			message := "Нет строки с точным совпадением."
-			if code == model.ConflictingCount {
+			if code == model.MissingCount {
+				message = "Wordstat не передал число запросов."
+			} else if code == model.ConflictingCount && count == nil {
+				message = "Частота строки больше итога Wordstat. Точная частота неизвестна."
+			} else if code == model.ConflictingCount {
 				message = "Для точного совпадения получены разные значения. Выбрано наибольшее."
 			}
 			issues = append(issues, model.Issue{Code: code, Source: model.Wordstat, Index: &i, Message: message})
@@ -211,7 +215,10 @@ func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.History
 
 func rollingCount(top *wordstat.Top, match string) (*int64, model.Code) {
 	if match != "exact" {
-		return &top.TotalCount, ""
+		if top.TotalCount == nil {
+			return nil, model.MissingCount
+		}
+		return top.TotalCount, ""
 	}
 	scope := model.Scope{Match: match}
 	key := scope.Key(top.Parent)
@@ -227,6 +234,9 @@ func rollingCount(top *wordstat.Top, match string) (*int64, model.Code) {
 		if count == nil || row.Count > *count {
 			count = &row.Count
 		}
+	}
+	if count != nil && top.TotalCount != nil && *count > *top.TotalCount {
+		return nil, model.ConflictingCount
 	}
 	if count == nil {
 		return nil, model.NoExactMatch

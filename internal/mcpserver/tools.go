@@ -141,6 +141,13 @@ func (a adapter) regions(ctx context.Context, l *budget.Ledger, in regionsInput)
 	}
 	out := list(a.Now, l, in.Market, model.Wordstat, rows, f)
 	out.Device, out.Phrase, out.Level = in.Device, in.Phrase, in.Level
+	for _, row := range rows {
+		if row.Count30D == nil {
+			out.Status = model.Partial
+			out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.MissingCount))
+			break
+		}
+	}
 	return out
 }
 

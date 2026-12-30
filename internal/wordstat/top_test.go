@@ -43,7 +43,7 @@ func topFixture(t *testing.T) (*Call, *topRecorder) {
 func TestTopEvidence(t *testing.T) {
 	call, r := topFixture(t)
 	top, fail := call.GetTop("мобильный интернет", "broad", "phone", 50)
-	if fail != nil || top.TotalCount != 9007199254740991 || len(top.Results) != 1 || len(top.Associations) != 2 {
+	if fail != nil || *top.TotalCount != 9007199254740991 || len(top.Results) != 1 || len(top.Associations) != 2 {
 		t.Fatal(top, fail)
 	}
 	var req struct {
@@ -94,6 +94,18 @@ func TestTopUniquePerCall(t *testing.T) {
 	}
 }
 
+func TestSparseTopRows(t *testing.T) {
+	top, fail := parseTop([]byte(`{"results":[{"phrase":"пропуск"},{"phrase":"ноль","count":"0"}],"associations":[]}`), "p", "p")
+	if fail != nil || top.TotalCount != nil || !top.MissingRows || len(top.Results) != 1 || top.Results[0] != (TopRow{"ноль", 0}) {
+		t.Fatal(top, fail)
+	}
+	for _, data := range []string{"null", `{"error":"denied"}`, `{"results":null}`, `{"associations":[{}]}`} {
+		if _, fail := parseTop([]byte(data), "p", "p"); fail == nil {
+			t.Fatal(data)
+		}
+	}
+}
+
 func TestInvalidTop(t *testing.T) {
 	for _, count := range []string{`"-1"`, `"1.2"`, `"bad"`, `"9007199254740992"`, `null`, `0`, `""`, `"+1"`} {
 		for _, format := range []string{`{"totalCount":%s,"results":[],"associations":[]}`, `{"totalCount":"1","results":[{"phrase":"p","count":%s}],"associations":[]}`, `{"totalCount":"1","results":[],"associations":[{"phrase":"p","count":%s}]}`} {
@@ -136,7 +148,7 @@ func TestTopFailures(t *testing.T) {
 func TestProviderFieldLengths(t *testing.T) {
 	for _, size := range []int{400, 401} {
 		text := strings.Repeat("я", size)
-		_, valid := parseRows([]wireRow{{Phrase: text, Count: "1"}})
+		_, valid := parseRows([]wireRow{{Phrase: text, Count: wireCount{new(int64(1))}}})
 		if valid != (size == 400) {
 			t.Errorf("phrase size %d: valid=%t", size, valid)
 		}

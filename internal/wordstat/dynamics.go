@@ -86,12 +86,12 @@ func parseDynamics(data []byte, span HistoryRange) (*History, *provider.Failure)
 	var raw struct {
 		Results []struct {
 			Date  time.Time
-			Count string
+			Count wireCount
 			Share *json.Number
 		}
 	}
 	invalid := &provider.Failure{Code: model.InvalidProviderData}
-	if json.Unmarshal(data, &raw) != nil || raw.Results == nil {
+	if !decodeResponse(data, &raw, "results") {
 		return nil, invalid
 	}
 	h := &History{Points: make([]model.Point, len(span.starts))}
@@ -104,26 +104,29 @@ func parseDynamics(data []byte, span HistoryRange) (*History, *provider.Failure)
 	for _, row := range raw.Results {
 		d := row.Date.UTC()
 		i, ok := indexes[d.Format(time.DateOnly)]
-		count, valid := parseCount(row.Count)
-		if !ok || d.IsZero() || !d.Equal(d.Truncate(24*time.Hour)) || !valid {
+		if !ok || d.IsZero() || !d.Equal(d.Truncate(24*time.Hour)) {
 			return nil, invalid
 		}
 		var share *float64
 		if row.Share != nil {
 			v, err := row.Share.Float64()
-			if err != nil || !(v >= 0 && v <= 1) {
+			if err != nil || !(v >= 0 && v <= 100) {
 				return nil, invalid
 			}
 			share = &v
 		}
+		// Leave absent observations unknown. A valid duplicate can fill a gap.
+		if row.Count.value == nil {
+			continue
+		}
 		p := &h.Points[i]
 		if !seen[i] {
 			seen[i] = true
-			p.Count, p.Share = &count, share
+			p.Count, p.Share = row.Count.value, share
 			continue
 		}
 		// A third observation cannot restore an already disputed point.
-		if p.Count == nil || *p.Count != count || (share != nil && p.Share != nil && *share != *p.Share) {
+		if p.Count == nil || *p.Count != *row.Count.value || (share != nil && p.Share != nil && *share != *p.Share) {
 			p.Count, p.Share = nil, nil
 			h.Reason = model.InvalidProviderData
 		} else if p.Share == nil {

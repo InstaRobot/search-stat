@@ -41,12 +41,12 @@ func TestDistribution(t *testing.T) {
 		}
 	}
 	cities, f := c.GetRegionsDistribution("test", "broad", "phone", "cities", 1)
-	if f != nil || len(cities) != 1 || cities[0].RegionID != "125" || cities[0].Label != "Город" || cities[0].Count30D != 21 || *cities[0].Share != 0.02 || *cities[0].AffinityIndex != 1.7 {
+	if f != nil || len(cities) != 1 || cities[0].RegionID != "125" || cities[0].Label != "Город" || *cities[0].Count30D != 21 || *cities[0].Share != 0.02 || *cities[0].AffinityIndex != 1.7 {
 		t.Fatal(cities, f)
 	}
 	for _, limit := range []int{1, 2} {
 		rows, f := c.GetRegionsDistribution("test", "broad", "phone", "all", limit)
-		if f != nil || len(rows) != limit || rows[0].RegionID != "124" || rows[0].Count30D != 80 || rows[0].Share != nil || rows[0].AffinityIndex != nil || limit == 2 && (rows[1].Count30D != 21 || *rows[1].AffinityIndex != 170) {
+		if f != nil || len(rows) != limit || rows[0].RegionID != "124" || *rows[0].Count30D != 80 || rows[0].Share != nil || rows[0].AffinityIndex != nil || limit == 2 && (*rows[1].Count30D != 21 || *rows[1].AffinityIndex != 170) {
 			t.Fatal(rows, f)
 		}
 	}
@@ -77,7 +77,7 @@ func TestDistributionValidation(t *testing.T) {
 
 func TestDistributionRows(t *testing.T) {
 	market := &Market{labels: map[string]string{"1": "A", "2": "B"}}
-	for _, raw := range []string{`{}`, `{"results":[{}]}`, `{"results":[{"region":"1","count":"-1"}]}`, `{"results":[{"region":"1","count":"1","share":"2"}]}`, `{"results":[{"region":"1","count":"1","affinityIndex":"1e999"}]}`} {
+	for _, raw := range []string{`null`, `{"results":[{}]}`, `{"results":[{"region":"1","count":"-1"}]}`, `{"results":[{"region":"1","count":"1","share":"101"}]}`, `{"results":[{"region":"1","count":"1","affinityIndex":"1e999"}]}`} {
 		if _, f := parseDistribution([]byte(raw), market); f == nil || f.Code != model.InvalidProviderData {
 			t.Fatal(raw, f)
 		}

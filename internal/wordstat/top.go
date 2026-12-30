@@ -1,6 +1,7 @@
 package wordstat
 
 import (
+	"bytes"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -21,7 +22,8 @@ type TopRow struct {
 // not any individual row.
 type Top struct {
 	Parent, Expression    string
-	TotalCount            int64
+	TotalCount            *int64
+	MissingRows           bool
 	Results, Associations []TopRow
 }
 
@@ -64,48 +66,76 @@ func (c *Call) GetTop(phrase, match, device string, limit int) (*Top, *provider.
 	return shared.(topLookup)()
 }
 
-func parseCount(raw string) (int64, bool) {
+// ProtoJSON may omit default values. Absence is not a measured zero.
+type wireCount struct{ value *int64 }
+
+func (c *wireCount) UnmarshalJSON(b []byte) error {
+	var raw string
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
 	n, err := strconv.ParseUint(raw, 10, 53)
-	return int64(n), err == nil
+	if err == nil {
+		c.value = new(int64(n))
+	}
+	return err
 }
 
-type wireRow struct{ Phrase, Count string }
+// Permit an empty response object, but reject null and unrelated documents.
+func decodeResponse(data []byte, dst any, fields ...string) bool {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(data, &obj) != nil || obj == nil {
+		return false
+	}
+	recognized := len(obj) == 0
+	for _, k := range fields {
+		if v, ok := obj[k]; ok {
+			if bytes.Equal(v, []byte("null")) {
+				return false
+			}
+			recognized = true
+		}
+	}
+	return recognized && json.Unmarshal(data, dst) == nil
+}
+
+type wireRow struct {
+	Phrase string
+	Count  wireCount
+}
 
 func validText(s string) bool {
 	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 400
 }
 
 func parseRows(rows []wireRow) ([]TopRow, bool) {
-	if rows == nil {
-		return nil, false
-	}
-	out := make([]TopRow, len(rows))
-	for i, row := range rows {
-		count, ok := parseCount(row.Count)
-		if !ok || !validText(row.Phrase) {
+	out := make([]TopRow, 0, len(rows))
+	for _, row := range rows {
+		if !validText(row.Phrase) {
 			return nil, false
 		}
-		out[i] = TopRow{Phrase: row.Phrase, Count: count}
+		if row.Count.value != nil {
+			out = append(out, TopRow{Phrase: row.Phrase, Count: *row.Count.value})
+		}
 	}
 	return out, true
 }
 
 func parseTop(data []byte, parent, expr string) (*Top, *provider.Failure) {
 	var raw struct {
-		TotalCount            string
+		TotalCount            wireCount
 		Results, Associations []wireRow
 	}
 	invalid := &provider.Failure{Code: model.InvalidProviderData}
-	if json.Unmarshal(data, &raw) != nil {
+	if !decodeResponse(data, &raw, "totalCount", "results", "associations") {
 		return nil, invalid
 	}
-	total, ok := parseCount(raw.TotalCount)
 	results, validResults := parseRows(raw.Results)
 	associations, validAssociations := parseRows(raw.Associations)
-	if !ok || !validResults || !validAssociations {
+	if !validResults || !validAssociations {
 		return nil, invalid
 	}
-	return &Top{Parent: parent, Expression: expr, TotalCount: total, Results: results, Associations: associations}, nil
+	return &Top{Parent: parent, Expression: expr, TotalCount: raw.TotalCount.value, MissingRows: len(results) != len(raw.Results) || len(associations) != len(raw.Associations), Results: results, Associations: associations}, nil
 }
 
 func validDevice(device string) bool {

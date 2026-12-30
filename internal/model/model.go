@@ -46,6 +46,7 @@ const (
 	ProviderUnavailable Code = "provider_unavailable"
 	InvalidProviderData Code = "invalid_provider_data"
 	NoExactMatch        Code = "no_exact_match"
+	MissingCount        Code = "missing_count"
 	MissingPeriod       Code = "missing_period"
 	ZeroBase            Code = "zero_base"
 	BudgetExhausted     Code = "budget_exhausted"
@@ -76,6 +77,8 @@ func LookupIssue(source Source, code Code) Issue {
 		i.Source, i.Message = Service, "Invalid lookup parameters or empty phrase"
 	case UnsupportedMatch:
 		i.Source, i.Message = Service, "Phrase operators are incompatible with the selected match mode"
+	case MissingCount:
+		i.Message = "Wordstat omitted a count. Treat it as unknown."
 	case ProviderRejected:
 		i.Message = "Provider rejected the request. Check parameters and endpoint before retrying."
 	case RateLimited, ProviderTimeout, ProviderUnavailable:

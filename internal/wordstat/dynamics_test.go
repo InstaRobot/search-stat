@@ -86,7 +86,7 @@ func TestHistoryConflict(t *testing.T) {
 
 func TestBadHistory(t *testing.T) {
 	span, _ := NewHistoryRange("day", "2026-12-14", "2026-12-14", historyNow)
-	for _, raw := range []string{`{}`, `{"results":null}`, `{"results":[{"date":"2026-12-15T00:00:00Z","count":"1"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"-1"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"1","share":"NaN"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"1","share":1.1}]}`} {
+	for _, raw := range []string{`{"error":"failed"}`, `{"results":null}`, `{"results":[{"date":"2026-12-15T00:00:00Z","count":"1"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"-1"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"1","share":"NaN"}]}`, `{"results":[{"date":"2026-12-14T00:00:00Z","count":"1","share":101}]}`} {
 		if _, f := parseDynamics([]byte(raw), span); f == nil || f.Code != model.InvalidProviderData {
 			t.Error(raw)
 		}

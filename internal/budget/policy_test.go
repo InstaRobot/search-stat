@@ -9,6 +9,13 @@ import (
 	"github.com/InstaRobot/search-stat/internal/model"
 )
 
+func TestMaximumWithoutDefault(t *testing.T) {
+	q := NewLimiter(Policy{Maximum: new(int64(2))}, time.Now)
+	l := Limits{}.NewLedger(q, "agent")
+	reserve(t, l, Top)
+	blocked(t, l, Top, model.BudgetExhausted)
+}
+
 func TestDailyLimit(t *testing.T) {
 	now := time.Date(2026, 12, 30, 23, 59, 59, 0, time.UTC)
 	q := NewLimiter(Policy{Daily: new(int64(2))}, func() time.Time { return now })

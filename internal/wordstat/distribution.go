@@ -15,7 +15,7 @@ import (
 type RegionRow struct {
 	RegionID      string   `json:"region_id"`
 	Label         string   `json:"label"`
-	Count30D      int64    `json:"count_30d"`
+	Count30D      *int64   `json:"count_30d"`
 	Share         *float64 `json:"share"`
 	AffinityIndex *float64 `json:"affinity_index"`
 }
@@ -64,12 +64,13 @@ func regionMetric(raw *json.Number) (*float64, bool) {
 func parseDistribution(data []byte, market *Market) ([]RegionRow, *provider.Failure) {
 	var raw struct {
 		Results []struct {
-			Region, Count        string
+			Region               string
+			Count                wireCount
 			Share, AffinityIndex *json.Number
 		}
 	}
 	invalid := &provider.Failure{Code: model.InvalidProviderData}
-	if json.Unmarshal(data, &raw) != nil || raw.Results == nil {
+	if !decodeResponse(data, &raw, "results") {
 		return nil, invalid
 	}
 	rows := make([]RegionRow, 0)
@@ -81,16 +82,24 @@ func parseDistribution(data []byte, market *Market) ([]RegionRow, *provider.Fail
 		if !inside {
 			continue
 		}
-		count, ok := parseCount(r.Count)
 		share, validShare := regionMetric(r.Share)
 		affinity, validAffinity := regionMetric(r.AffinityIndex)
-		if !ok || !validShare || (share != nil && *share > 1) || !validAffinity {
+		if !validShare || (share != nil && *share > 100) || !validAffinity {
 			return nil, invalid
 		}
-		rows = append(rows, RegionRow{RegionID: r.Region, Label: label, Count30D: count, Share: share, AffinityIndex: affinity})
+		rows = append(rows, RegionRow{RegionID: r.Region, Label: label, Count30D: r.Count.value, Share: share, AffinityIndex: affinity})
 	}
 	slices.SortFunc(rows, func(a, b RegionRow) int {
-		return cmp.Or(cmp.Compare(b.Count30D, a.Count30D), cmp.Compare(a.RegionID, b.RegionID))
+		if a.Count30D == nil && b.Count30D != nil {
+			return 1
+		}
+		if b.Count30D == nil && a.Count30D != nil {
+			return -1
+		}
+		if a.Count30D != nil && *a.Count30D != *b.Count30D {
+			return cmp.Compare(*b.Count30D, *a.Count30D)
+		}
+		return cmp.Compare(a.RegionID, b.RegionID)
 	})
 	return rows, nil
 }

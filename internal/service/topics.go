@@ -233,6 +233,9 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 			out.Issues = append(out.Issues, issue)
 			return nil, batchStop(fail.Code)
 		}
+		if top.MissingRows {
+			out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.MissingCount))
+		}
 		checked = true
 		return top, ""
 	}
