@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -56,12 +55,18 @@ func NewClientWithTransport(key string, transport http.RoundTripper) *Client {
 
 func newHTTP(maxConns int, disableKeepAlives bool) *http.Client {
 	const timeout = 8 * time.Second
+	// The request holding a connection owns it exclusively while waiting
+	// for the write interval. A cancellation can safely close that connection.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
 	return &http.Client{
 		// net/http can continue dialing after the caller has stopped waiting.
 		Transport: &http.Transport{
+			Protocols:           protocols,
 			DialContext:         (&net.Dialer{Timeout: timeout}).DialContext,
 			TLSHandshakeTimeout: timeout,
 			MaxConnsPerHost:     maxConns,
+			MaxIdleConnsPerHost: maxConns,
 			IdleConnTimeout:     90 * time.Second,
 			// A reused connection lets net/http replay an RSS GET on EOF
 			// after the provider received it, bypassing the per-call ledger.
@@ -158,7 +163,8 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 		r.Release()
 		return nil, &Failure{Code: model.Deadline}
 	}
-	ready := ctx.Err() == nil && (m == budget.RSS || c.limits.acquireStart(ctx))
+	_, standard := client.Transport.(*http.Transport)
+	ready := ctx.Err() == nil && (standard || m == budget.RSS || c.limits.acquireStart(ctx))
 	ops.Queue(ctx, time.Since(queued))
 	if !ready {
 		r.Release()
@@ -171,18 +177,35 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 		GetConn: func(string) { traced.Store(true) },
 		GotConn: func(httptrace.GotConnInfo) { r.Send() },
 	}
-	_, standard := client.Transport.(*http.Transport)
-	if m != budget.RSS {
-		if standard {
-			// DNS and TLS can take longer than the pacing interval. Hand off
-			// after the write, without waiting for the provider's response.
-			started := sync.OnceFunc(c.limits.started)
-			trace.WroteRequest = func(httptrace.WroteRequestInfo) { started() }
-			defer started() // A dial or handshake failure has no write callback.
-		} else {
-			// Injected transports may have no trace hooks. Pace RoundTrip calls.
-			c.limits.started()
+	if m != budget.RSS && standard {
+		// Dial in parallel. Serialize only from connection readiness through
+		// the write, without waiting for the provider's response.
+		waitCtx, cancel := context.WithTimeout(ctx, client.Timeout)
+		defer cancel()
+		var held atomic.Bool
+		release := func() {
+			if held.Swap(false) {
+				c.limits.started()
+			}
 		}
+		trace.GotConn = func(info httptrace.GotConnInfo) {
+			start := time.Now()
+			ok := c.limits.acquireStart(waitCtx)
+			ops.Queue(ctx, time.Since(start))
+			if !ok {
+				// GotConn cannot return an error. Prevent net/http from sending
+				// headers after cancellation, before releasing the reservation.
+				_ = info.Conn.Close()
+				return
+			}
+			held.Store(true)
+			r.Send()
+		}
+		trace.WroteRequest = func(httptrace.WroteRequestInfo) { release() }
+		defer release()
+	} else if m != budget.RSS {
+		// Injected transports may have no trace hooks. Pace RoundTrip calls.
+		c.limits.started()
 	}
 	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	if !standard && !traced.Load() {
@@ -209,6 +232,10 @@ func (c *Client) dispatch(req *http.Request, l *budget.Ledger, m budget.Method, 
 			code = model.RateLimited
 		case 408, 504:
 			code = model.ProviderTimeout
+		default:
+			if status >= 300 && status < 500 {
+				code = model.ProviderRejected
+			}
 		}
 		r.Settle(outcome)
 		return nil, &Failure{Code: code, Status: status}

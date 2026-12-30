@@ -141,6 +141,7 @@ func checkWordstatPacing(t *testing.T, firstDial, secondDial, firstWrite time.Du
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		g := newLimits()
+		start := time.Now()
 		writes := make(chan time.Time, 2)
 		done := make(chan *Failure, 2)
 		respond := make(chan struct{})
@@ -188,6 +189,9 @@ func checkWordstatPacing(t *testing.T, firstDial, secondDial, firstWrite time.Du
 			t.Fatal("requests blocked waiting for a response")
 		}
 		first, second := <-writes, <-writes
+		if secondDial < firstDial && first.Sub(start) > secondDial {
+			t.Errorf("fast connection blocked by slow dial for %v", first.Sub(start)-secondDial)
+		}
 		if gap := second.Sub(first); gap < 100*time.Millisecond {
 			t.Errorf("only %v between Wordstat writes", gap)
 		}
@@ -205,7 +209,7 @@ func TestSingleAttempt(t *testing.T) {
 		code   model.Code
 		free   bool
 	}{
-		{429, model.RateLimited, false}, {307, model.ProviderUnavailable, false}, {401, model.ProviderDenied, true}, {403, model.ProviderDenied, true}, {500, model.ProviderUnavailable, true}, {503, model.ProviderUnavailable, false}, {0, model.ProviderTimeout, false},
+		{429, model.RateLimited, false}, {307, model.ProviderRejected, false}, {401, model.ProviderDenied, true}, {403, model.ProviderDenied, true}, {500, model.ProviderUnavailable, true}, {503, model.ProviderUnavailable, false}, {0, model.ProviderTimeout, false},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			c := NewClient("demo")
@@ -287,7 +291,7 @@ func TestStalledTLSHandshake(t *testing.T) {
 			done <- fail
 		}()
 		synctest.Wait()
-		// An agent queued behind the handshake can still cancel and reuse its slot.
+		// A slow TLS handshake must not block an independent agent.
 		other := NewClient("other")
 		other.limits = c.limits
 		other.wordstat.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
@@ -296,16 +300,16 @@ func TestStalledTLSHandshake(t *testing.T) {
 		funds := budget.New(new(int64(2)), 1)
 		short, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
 		defer stop()
-		if _, fail := other.Wordstat(short, funds, budget.Top, []byte("{}")); fail == nil || fail.Code != model.Deadline {
-			t.Fatal("queued call", fail)
+		if _, fail := other.Wordstat(short, funds, budget.Top, []byte("{}")); fail != nil {
+			t.Fatal("independent call", fail)
 		}
-		if u := funds.Usage(); u.PaidCalls != 0 || *u.RemainingKopecks != 2 || u.Uncertain {
-			t.Fatalf("charged while queued: %+v", u)
+		if u := funds.Usage(); u.PaidCalls != 1 || *u.RemainingKopecks != 0 || u.Uncertain {
+			t.Fatalf("independent call: %+v", u)
 		}
 		if fail := <-done; fail == nil || fail.Code != model.Deadline {
 			t.Fatal(fail)
 		}
-		if _, fail := other.Wordstat(t.Context(), funds, budget.Top, []byte("{}")); fail != nil {
+		if _, fail := other.Wordstat(t.Context(), budget.New(nil, 1), budget.Top, []byte("{}")); fail != nil {
 			t.Fatal("next call after handshake cancellation", fail)
 		}
 		time.Sleep(8 * time.Second)
@@ -397,6 +401,29 @@ func TestDecodedLimit(t *testing.T) {
 	if b, e := c.RSS(t.Context(), budget.New(nil, 0), "RS"); b != nil || e == nil || e.Code != model.ResponseLimit {
 		t.Fatal(len(b), e)
 	}
+}
+
+func TestCanceledWhileConnected(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := NewClient("demo")
+		c.limits = newLimits()
+		c.limits.next = time.Now().Add(time.Second)
+		connected := false
+		read := make(chan int, 1)
+		c.wordstat.Transport.(*http.Transport).DialTLSContext = func(context.Context, string, string) (net.Conn, error) {
+			conn, peer := net.Pipe()
+			connected = true
+			go func() { defer checkClose(t, peer); n, _ := peer.Read(make([]byte, 1)); read <- n }()
+			return conn, nil
+		}
+		l := budget.New(new(int64(2)), 1)
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		_, fail := c.Wordstat(ctx, l, budget.Top, []byte("{}"))
+		if fail == nil || fail.Code != model.Deadline || !connected || <-read != 0 || l.Usage().PaidCalls != 0 || *l.Usage().RemainingKopecks != 2 {
+			t.Fatal(fail, l.Usage())
+		}
+	})
 }
 
 func TestCanceledPacingRefundsBeforeDispatch(t *testing.T) {

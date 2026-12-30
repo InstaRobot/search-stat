@@ -39,6 +39,7 @@ const (
 	UnsupportedMatch    Code = "unsupported_match"
 	UnsupportedMetric   Code = "unsupported_metric"
 	NotConfigured       Code = "not_configured"
+	ProviderRejected    Code = "provider_rejected"
 	ProviderDenied      Code = "provider_denied"
 	RateLimited         Code = "rate_limited"
 	ProviderTimeout     Code = "provider_timeout"
@@ -75,6 +76,8 @@ func LookupIssue(source Source, code Code) Issue {
 		i.Source, i.Message = Service, "Invalid lookup parameters or empty phrase"
 	case UnsupportedMatch:
 		i.Source, i.Message = Service, "Phrase operators are incompatible with the selected match mode"
+	case ProviderRejected:
+		i.Message = "Provider rejected the request. Check parameters and endpoint before retrying."
 	case RateLimited, ProviderTimeout, ProviderUnavailable:
 		i.Retryable = true
 	case CallLimit, BudgetExhausted, Deadline:

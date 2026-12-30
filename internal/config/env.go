@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -17,6 +18,22 @@ func loadEnvironment() (*Config, error) {
 		Listen:         "0.0.0.0:8080",
 		Agents:         []AccessKey{{ID: "default", Key: token}},
 		AllowedOrigins: make(map[string]bool),
+	}
+	for name, dst := range map[string]**int64{
+		"DEFAULT_BUDGET_KOPECKS": &c.Limits.Default,
+		"MAX_BUDGET_KOPECKS":     &c.Limits.Maximum,
+		"DAILY_BUDGET_KOPECKS":   &c.Limits.Daily,
+	} {
+		if raw, ok := os.LookupEnv(name); ok {
+			n, err := strconv.ParseUint(raw, 10, 53)
+			if err != nil {
+				return nil, errors.New(name)
+			}
+			*dst = new(int64(n))
+		}
+	}
+	if !validLimits(c.Limits) {
+		return nil, errors.New("DEFAULT_BUDGET_KOPECKS")
 	}
 	if raw := os.Getenv("MCP_ALLOWED_ORIGINS"); raw != "" {
 		for origin := range strings.SplitSeq(raw, ",") {

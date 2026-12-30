@@ -9,6 +9,7 @@ import (
 func runtimeEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
+		"DEFAULT_BUDGET_KOPECKS", "MAX_BUDGET_KOPECKS", "DAILY_BUDGET_KOPECKS",
 		"SEARCH_STAT_CONFIG", "YANDEX_API_KEY", "YANDEX_FOLDER_ID",
 		"GOOGLE_TRENDS_ENABLED", "MARKETS", "MCP_ALLOWED_ORIGINS", "YANDEX_REGIONS",
 	} {

@@ -51,25 +51,28 @@ func New(cfg *config.Config, s service.TopicsService) http.Handler {
 			Logging: &mcp.LoggingCapabilities{}, //nolint:staticcheck // SA1019: retain the SDK's logging capability for MCP 2025-11-25 clients.
 		},
 	})
-	register(server, tools["search_capabilities"], s.SearchCapabilities)
-	register(server, tools["keyword_ideas"], s.KeywordIdeas)
-	register(server, tools["keyword_metrics"], s.KeywordMetrics)
-	register(server, tools["topic_candidates"], s.TopicCandidates)
+	limiter := budget.NewLimiter(cfg.Limits, time.Now)
+	register(server, limiter, tools["search_capabilities"], s.SearchCapabilities)
+	register(server, limiter, tools["keyword_ideas"], s.KeywordIdeas)
+	register(server, limiter, tools["keyword_metrics"], s.KeywordMetrics)
+	register(server, limiter, tools["topic_candidates"], s.TopicCandidates)
 	a := adapter{s}
-	register(server, tools["keyword_regions"], a.regions)
-	register(server, tools["google_trending_now"], a.trending)
+	register(server, limiter, tools["keyword_regions"], a.regions)
+	register(server, limiter, tools["google_trending_now"], a.trending)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Logger: slog.New(slog.DiscardHandler), Stateless: true, JSONResponse: true})
 	mux := http.NewServeMux()
 	mux.Handle("POST /mcp", access.Middleware(cfg, boundedBody(handler)))
 	return mux
 }
 
-func register[I any, O toolOutput](server *mcp.Server, tool *mcp.Tool, call func(context.Context, *budget.Ledger, I) O) {
+func register[I any, O toolOutput](server *mcp.Server, limiter *budget.Limiter, tool *mcp.Tool, call func(context.Context, *budget.Ledger, I) O) {
 	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in I) (*mcp.CallToolResult, json.RawMessage, error) {
 		// The SDK normalizes integer arguments before decoding the typed input.
 		var ledger *budget.Ledger
-		if limits, ok := any(in).(interface{ NewLedger() *budget.Ledger }); ok {
-			ledger = limits.NewLedger()
+		if limits, ok := any(in).(interface {
+			NewLedger(*budget.Limiter, string) *budget.Ledger
+		}); ok {
+			ledger = limits.NewLedger(limiter, access.AgentID(ctx))
 		} else {
 			ledger = budget.New(nil, 0)
 		}
@@ -130,8 +133,8 @@ type listResult[T any] struct {
 func (a adapter) regions(ctx context.Context, l *budget.Ledger, in regionsInput) listResult[wordstat.RegionRow] {
 	var rows []wordstat.RegionRow
 	var f *provider.Failure
-	if !a.Config.Enabled {
-		f = &provider.Failure{Code: model.NotConfigured}
+	if code := wordstat.Preflight(a.Config, in.Market, l, budget.Distribution); code != "" {
+		f = &provider.Failure{Code: code}
 	} else {
 		call := wordstat.NewCall(ctx, a.Client, l, a.Config, in.Market)
 		rows, f = call.GetRegionsDistribution(in.Phrase, in.Match, in.Device, in.Level, in.Limit)

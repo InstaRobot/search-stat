@@ -37,6 +37,18 @@ type Call struct {
 	folder        string
 }
 
+// Preflight checks local configuration and the first paid operation before
+// fetching a region tree or an optional RSS feed.
+func Preflight(cfg config.Wordstat, market string, ledger *budget.Ledger, method budget.Method) model.Code {
+	if !cfg.Enabled {
+		return model.NotConfigured
+	}
+	if _, ok := cfg.Markets[market]; !ok {
+		return model.UnsupportedMarket
+	}
+	return ledger.Check(method)
+}
+
 // NewCall shares one tree lookup, including failures, across a single tool invocation.
 func NewCall(ctx context.Context, client Client, ledger *budget.Ledger, cfg config.Wordstat, market string) *Call {
 	c := &Call{folder: cfg.FolderID, send: func(method budget.Method, p []byte) ([]byte, *provider.Failure) {

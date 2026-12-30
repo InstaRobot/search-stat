@@ -165,26 +165,31 @@ func (s MetricsService) KeywordIdeas(ctx context.Context, l *budget.Ledger, in I
 		out.Issues = []model.Issue{*issue}
 		return out
 	}
-	if !s.Config.Enabled {
-		out.Issues = []model.Issue{model.LookupIssue(model.Wordstat, model.NotConfigured)}
+	if code := wordstat.Preflight(s.Config, in.Market, l, budget.Top); code != "" {
+		out.Issues = []model.Issue{metricFailure(code, 0)}
 		return out
 	}
 	call := wordstat.NewCall(ctx, s.Client, l, s.Config, in.Market)
 	scope := model.Scope{Market: in.Market, Device: in.Device, Match: in.Match, Period: "rolling_30d"}
 	var ideas model.Candidates
+	checked := false
 	for i, seed := range in.Seeds {
 		top, fail := call.GetTop(seed, in.Match, in.Device, in.Limit)
 		if fail != nil {
 			out.Issues = append(out.Issues, metricFailure(fail.Code, i))
+			if batchStop(fail.Code) != "" {
+				break
+			}
 			continue
 		}
+		checked = true
 		top.AddIdeas(&ideas, scope, 1)
 	}
-	if len(out.Issues) == len(in.Seeds) {
+	if !checked {
 		return out
 	}
 	slices.SortFunc(ideas.Items, func(a, b *model.Candidate) int {
-		return cmp.Or(cmp.Compare(*b.Count30D, *a.Count30D), cmp.Compare(a.Phrase, b.Phrase))
+		return cmp.Or(cmp.Compare(*b.Count30D, *a.Count30D), cmp.Compare(a.Key.Phrase, b.Key.Phrase))
 	})
 	n := min(in.Limit, len(ideas.Items))
 	out.IdeasData = &IdeasData{Source: model.Wordstat, Device: in.Device, Items: make([]Idea, n)}

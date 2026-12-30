@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/InstaRobot/search-stat/internal/budget"
 )
 
 type Region struct {
@@ -49,6 +51,7 @@ type GoogleTrendsRSS struct {
 }
 
 type Config struct {
+	Limits          budget.Policy
 	Listen          string
 	AllowedOrigins  map[string]bool
 	Agents          []AccessKey
@@ -59,10 +62,11 @@ type Config struct {
 const envName = "SEARCH_STAT_CONFIG"
 
 type fileConfig struct {
-	Listen         string      `json:"listen"`
-	AllowedOrigins []string    `json:"allowed_origins"`
-	Agents         []AccessKey `json:"agents"`
-	Wordstat       Wordstat    `json:"wordstat"`
+	Limits         budget.Policy `json:"limits"`
+	Listen         string        `json:"listen"`
+	AllowedOrigins []string      `json:"allowed_origins"`
+	Agents         []AccessKey   `json:"agents"`
+	Wordstat       Wordstat      `json:"wordstat"`
 	RSS            struct {
 		Source
 		Markets []string `json:"markets"`
@@ -91,11 +95,15 @@ func Load() (*Config, error) {
 		return nil, errors.New(envName)
 	}
 
+	if !validLimits(raw.Limits) {
+		return nil, errors.New("limits")
+	}
 	host, port, err := net.SplitHostPort(raw.Listen)
 	if err != nil || !validHost(host) || !validPort(port) {
 		return nil, errors.New("listen")
 	}
 	c := &Config{
+		Limits:         raw.Limits,
 		Listen:         raw.Listen,
 		AllowedOrigins: make(map[string]bool),
 		Agents:         raw.Agents,
@@ -205,10 +213,21 @@ func readKey(dir, path string) (string, string) {
 	if len(key) < len(data) {
 		key = strings.TrimSuffix(key, "\r")
 	}
-	if strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\r\n") {
+	if !validToken(key) {
 		return path, ""
 	}
 	return path, key
+}
+
+const maxBudget = 1<<53 - 1
+
+func validLimits(p budget.Policy) bool {
+	for _, n := range []*int64{p.Default, p.Maximum, p.Daily} {
+		if n != nil && (*n < 0 || *n > maxBudget) {
+			return false
+		}
+	}
+	return p.Default == nil || p.Maximum == nil || *p.Default <= *p.Maximum
 }
 
 func validPort(s string) bool {

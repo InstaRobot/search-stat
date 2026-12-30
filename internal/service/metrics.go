@@ -77,11 +77,8 @@ func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledge
 	}
 	if issue != nil {
 		out.Issues = append(out.Issues, *issue)
-	} else if !s.Config.Enabled {
-		out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.NotConfigured))
-	} else if left := ledger.Usage().RemainingKopecks; left != nil && *left < budget.MetricKopecks {
-		// No phrase can be checked, so even the free region lookup is unnecessary.
-		out.Issues = append(out.Issues, metricFailure(model.BudgetExhausted, 0))
+	} else if code := wordstat.Preflight(s.Config, in.Market, ledger, budget.Top); code != "" {
+		out.Issues = append(out.Issues, metricFailure(code, 0))
 	} else {
 		call := wordstat.NewCall(ctx, s.Client, ledger, s.Config, in.Market)
 		checked, issues := lookupMetrics(call, data, span)
@@ -161,12 +158,18 @@ func prepareMetrics(in MetricsInput) (*MetricsData, *model.Issue) {
 func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.HistoryRange) (int, []model.Issue) {
 	var issues []model.Issue
 	checked := 0
+	var stop model.Code
 	for i := range data.Rows {
 		row := &data.Rows[i]
+		if stop != "" {
+			row.Reason = &stop
+			continue
+		}
 		if row.Window == "history" {
 			history, fail := call.GetDynamics(row.Phrase, row.Match, data.Device, span)
 			if fail != nil {
 				row.Reason = &fail.Code
+				stop = batchStop(fail.Code)
 				issues = append(issues, metricFailure(fail.Code, i))
 				continue
 			}
@@ -186,6 +189,7 @@ func lookupMetrics(call *wordstat.Call, data *MetricsData, span wordstat.History
 		top, fail := call.GetTop(row.Phrase, row.Match, data.Device, 50)
 		if fail != nil {
 			row.Reason = &fail.Code
+			stop = batchStop(fail.Code)
 			issues = append(issues, metricFailure(fail.Code, i))
 			continue
 		}
@@ -232,6 +236,8 @@ func rollingCount(top *wordstat.Top, match string) (*int64, model.Code) {
 
 func metricFailure(code model.Code, index int) model.Issue {
 	issue := model.LookupIssue(model.Wordstat, code)
-	issue.Index = &index
+	if code != model.NotConfigured {
+		issue.Index = &index
+	}
 	return issue
 }

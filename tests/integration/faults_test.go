@@ -309,7 +309,7 @@ func TestNetworkFailures(t *testing.T) {
 		code   model.Code
 		cost   int64
 	}{
-		{429, model.RateLimited, 2}, {500, model.ProviderUnavailable, 0}, {503, model.ProviderUnavailable, 2}, {302, model.ProviderUnavailable, 2}, {0, model.ProviderUnavailable, 2},
+		{429, model.RateLimited, 2}, {500, model.ProviderUnavailable, 0}, {503, model.ProviderUnavailable, 2}, {302, model.ProviderRejected, 2}, {0, model.ProviderUnavailable, 2},
 	} {
 		var sent atomic.Int32
 		f := fixture(t, func(r *http.Request) (*http.Response, error) {

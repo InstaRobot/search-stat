@@ -122,7 +122,8 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 			Compare: cmp.Or(in.Compare, "previous"), VolumeWeight: weight, ResultLimit: cmp.Or(in.ResultLimit, 10),
 		},
 	}
-	if !slices.Contains(o.Rankings, o.Priority) || history < 0 || o.MaxDepth < 1 ||
+	if !slices.Contains(o.Rankings, o.Priority) || history < 0 || history > 1000 || o.MaxDepth < 1 || o.MaxDepth > 10 ||
+		o.CandidateLimit > 1000 || o.Rank.ResultLimit > 1000 ||
 		o.CandidateLimit < 1 || o.Rank.ResultLimit < 1 || weight < 0 || weight > 1 ||
 		in.MinVolume < 0 || in.MinGrowthPct < 0 || (o.Rank.Compare != "previous" && o.Rank.Compare != "year_ago") {
 		return o, &model.Issue{Source: model.Service, Code: model.InvalidArgument, Message: "Invalid topic ranking or limit"}
@@ -171,9 +172,9 @@ func (s TopicsService) seeds(ctx context.Context, l *budget.Ledger, in TopicsInp
 	return seeds, origins
 }
 
-func topicStop(code model.Code) model.Code {
+func batchStop(code model.Code) model.Code {
 	switch code {
-	case model.CallLimit, model.BudgetExhausted, model.Deadline:
+	case model.CallLimit, model.BudgetExhausted, model.Deadline, model.ProviderDenied, model.RateLimited, model.ProviderRejected, model.UnsupportedMarket, model.NotConfigured:
 		return code
 	}
 	return ""
@@ -206,8 +207,8 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		out.Issues = append(out.Issues, *issue)
 		return
 	}
-	if !s.Config.Enabled {
-		out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.NotConfigured))
+	if code := wordstat.Preflight(s.Config, in.Market, l, budget.Top); code != "" {
+		out.Issues = append(out.Issues, metricFailure(code, 0))
 		return
 	}
 
@@ -230,7 +231,7 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 				issue.Index = nil
 			}
 			out.Issues = append(out.Issues, issue)
-			return nil, topicStop(fail.Code)
+			return nil, batchStop(fail.Code)
 		}
 		checked = true
 		return top, ""
@@ -240,7 +241,7 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		h, fail := call.GetDynamics(row.Phrase, "broad", o.Scope.Device, span)
 		if fail != nil {
 			row.History, row.HistoryReason = model.Failed, fail.Code
-			return l.Usage().Dynamics > before, topicStop(fail.Code)
+			return l.Usage().Dynamics > before, batchStop(fail.Code)
 		}
 		row.Changes = windows.Compare(h.Points)
 		row.Season = windows.Season(h.Points)
@@ -255,7 +256,7 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 	}
 	result := research.Walk(ctx, seeds, o)
 	if !checked {
-		if len(out.Issues) == 0 || ctx.Err() != nil {
+		if len(out.Issues) == 0 || ctx.Err() != nil && !slices.ContainsFunc(out.Issues, func(i model.Issue) bool { return i.Code == model.Deadline }) {
 			out.Issues = append(out.Issues, model.Issue{Source: model.Service, Code: model.Deadline, Message: "Topic search cancelled"})
 		}
 		return

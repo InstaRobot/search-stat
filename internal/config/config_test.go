@@ -33,7 +33,7 @@ func fixture(t *testing.T, data, second string) string {
 }
 
 func TestLoad(t *testing.T) {
-	path := fixture(t, valid, " two \n")
+	path := fixture(t, valid, "two\n")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestLoad(t *testing.T) {
 	if c.Listen != "127.0.0.1:8080" || !c.AllowedOrigins["https://editor.example:8443"] {
 		t.Error("incorrect address or origins")
 	}
-	if len(c.Agents) != 2 || c.Agents[0].ID != "author" || c.Agents[0].KeyFile != filepath.Join(filepath.Dir(path), "keys/a") || c.Agents[0].Key != "one" || c.Agents[1].Key != " two " {
+	if len(c.Agents) != 2 || c.Agents[0].ID != "author" || c.Agents[0].KeyFile != filepath.Join(filepath.Dir(path), "keys/a") || c.Agents[0].Key != "one" || c.Agents[1].Key != "two" {
 		t.Error("incorrect access records")
 	}
 	w := c.Wordstat
@@ -105,7 +105,7 @@ func TestInvalid(t *testing.T) {
 			assertField(t, tc.field)
 		})
 	}
-	for _, key := range []string{"", "\n", "one", "one\r\n", "two\n\n"} {
+	for _, key := range []string{"", "\n", "one", "one\r\n", "two\n\n", " two ", "a b", "t\two"} {
 		fixture(t, valid, key)
 		assertField(t, "agents.key_file")
 	}

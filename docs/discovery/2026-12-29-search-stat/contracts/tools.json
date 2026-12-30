@@ -66,6 +66,7 @@
                     "unsupported_metric",
                     "not_configured",
                     "provider_denied",
+                    "provider_rejected",
                     "rate_limited",
                     "provider_timeout",
                     "provider_unavailable",
@@ -359,7 +360,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 разрешены только бесплатные методы. Без параметра денежного предела нет."
+            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 вызов завершится без сетевых запросов. Сервер может установить дополнительные ограничения."
           },
           "max_paid_calls": {
             "type": "integer",
@@ -435,6 +436,7 @@
                     "unsupported_metric",
                     "not_configured",
                     "provider_denied",
+                    "provider_rejected",
                     "rate_limited",
                     "provider_timeout",
                     "provider_unavailable",
@@ -755,7 +757,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 разрешены только бесплатные методы. Без параметра денежного предела нет."
+            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 вызов завершится без сетевых запросов. Сервер может установить дополнительные ограничения."
           },
           "max_paid_calls": {
             "type": "integer",
@@ -891,6 +893,7 @@
                     "unsupported_metric",
                     "not_configured",
                     "provider_denied",
+                    "provider_rejected",
                     "rate_limited",
                     "provider_timeout",
                     "provider_unavailable",
@@ -1132,6 +1135,7 @@
                         "unsupported_metric",
                         "not_configured",
                         "provider_denied",
+                        "provider_rejected",
                         "rate_limited",
                         "provider_timeout",
                         "provider_unavailable",
@@ -1291,7 +1295,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 разрешены только бесплатные методы. Без параметра денежного предела нет."
+            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 вызов завершится без сетевых запросов. Сервер может установить дополнительные ограничения."
           },
           "max_paid_calls": {
             "type": "integer",
@@ -1366,6 +1370,7 @@
                     "unsupported_metric",
                     "not_configured",
                     "provider_denied",
+                    "provider_rejected",
                     "rate_limited",
                     "provider_timeout",
                     "provider_unavailable",
@@ -1683,6 +1688,7 @@
                     "unsupported_metric",
                     "not_configured",
                     "provider_denied",
+                    "provider_rejected",
                     "rate_limited",
                     "provider_timeout",
                     "provider_unavailable",
@@ -2068,28 +2074,28 @@
           "max_depth": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
+            "maximum": 10,
             "default": 2,
             "description": "1 — только прямые рекомендации. 2 — ещё один уровень раскрытия."
           },
           "candidate_limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
+            "maximum": 1000,
             "default": 100,
             "description": "Сколько уникальных кандидатов принять в исследование."
           },
           "history_limit": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991,
+            "maximum": 1000,
             "default": 20,
             "description": "Общий предел запросов истории для всех ветвей. 0 отключает историю."
           },
           "result_limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 9007199254740991,
+            "maximum": 1000,
             "default": 10,
             "description": "Сколько строк вернуть в каждом рейтинге."
           },
@@ -2097,7 +2103,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 разрешены только бесплатные методы. Без параметра денежного предела нет."
+            "description": "Верхний предел оценки расходов в копейках за весь вызов. При 0 вызов завершится без сетевых запросов. Сервер может установить дополнительные ограничения."
           },
           "max_paid_calls": {
             "type": "integer",
@@ -2162,6 +2168,7 @@
                     "unsupported_metric",
                     "not_configured",
                     "provider_denied",
+                    "provider_rejected",
                     "rate_limited",
                     "provider_timeout",
                     "provider_unavailable",

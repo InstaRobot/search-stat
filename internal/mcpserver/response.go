@@ -66,6 +66,16 @@ func encodeResult(out toolOutput, limit int) (json.RawMessage, model.Status, err
 			r.Candidates, r.Rankings = rows, rankings
 			if len(rows) < total {
 				r.Rankings = retainedRankings(rankings, rows)
+				// Found, RSSSelected and HistoryAttempted describe work done.
+				// Count complete and unverified candidates in the visible rows.
+				r.Coverage.Admitted = len(rows)
+				r.Coverage.HistoryComplete = 0
+				for _, row := range rows {
+					if row.History == model.Ready {
+						r.Coverage.HistoryComplete++
+					}
+				}
+				r.Coverage.Unverified = len(rows) - r.Coverage.HistoryComplete
 			}
 			return r
 		})

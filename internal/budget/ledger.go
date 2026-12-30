@@ -56,9 +56,11 @@ func (u *Usage) refund(price int64) {
 }
 
 type Ledger struct {
-	mu    sync.Mutex
-	usage Usage
-	slots int
+	mu      sync.Mutex
+	usage   Usage
+	slots   int
+	limiter *Limiter
+	agent   string
 }
 
 // Limits distinguishes omitted limits from an explicit zero in tool arguments.
@@ -67,12 +69,20 @@ type Limits struct {
 	Calls   *int   `json:"max_paid_calls,omitempty"`
 }
 
-func (l Limits) NewLedger() *Ledger {
+func (l Limits) NewLedger(q *Limiter, agent string) *Ledger {
+	if l.Kopecks == nil {
+		l.Kopecks = q.policy.Default
+	}
+	if ceiling := q.policy.Maximum; ceiling != nil && (l.Kopecks == nil || *l.Kopecks > *ceiling) {
+		l.Kopecks = ceiling
+	}
 	calls := math.MaxInt
 	if l.Calls != nil {
 		calls = *l.Calls
 	}
-	return New(l.Kopecks, calls)
+	ledger := New(l.Kopecks, calls)
+	ledger.limiter, ledger.agent = q, agent
+	return ledger
 }
 
 // New accepts nil for an unlimited monetary budget. The paid call limit is independent.
@@ -108,10 +118,21 @@ type Reservation struct {
 	count  *int
 	price  int64
 	status *state
+	daily  *balance
 }
 
 // Reserve holds both money and a paid call slot. Callers deduplicate before reserving.
 func (l *Ledger) Reserve(m Method) (*Reservation, model.Code) {
+	return l.reserve(m, true)
+}
+
+// Check is a snapshot before optional free lookups. Reserve rechecks before dispatch.
+func (l *Ledger) Check(m Method) model.Code {
+	_, code := l.reserve(m, false)
+	return code
+}
+
+func (l *Ledger) reserve(m Method, hold bool) (*Reservation, model.Code) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	u := &l.usage
@@ -134,13 +155,20 @@ func (l *Ledger) Reserve(m Method) (*Reservation, model.Code) {
 		if l.slots <= 0 {
 			return nil, model.CallLimit
 		}
-		if u.RemainingKopecks != nil {
-			if *u.RemainingKopecks < r.price {
-				return nil, model.BudgetExhausted
-			}
-			*u.RemainingKopecks -= r.price
+		if u.RemainingKopecks != nil && *u.RemainingKopecks < r.price {
+			return nil, model.BudgetExhausted
 		}
-		l.slots--
+		var ok bool
+		r.daily, ok = l.limiter.take(l.agent, r.price, hold)
+		if !ok {
+			return nil, model.BudgetExhausted
+		}
+		if hold {
+			if u.RemainingKopecks != nil {
+				*u.RemainingKopecks -= r.price
+			}
+			l.slots--
+		}
 	}
 	return r, ""
 }
@@ -156,7 +184,7 @@ func (r *Reservation) Release() bool {
 	*r.status = closed
 	if r.price > 0 {
 		l.slots++
-		l.usage.refund(r.price)
+		r.refund()
 	}
 	return true
 }
@@ -191,7 +219,7 @@ func (r *Reservation) Settle(outcome Outcome) bool {
 	switch outcome {
 	case Free:
 		u.EstimatedKopecks -= r.price
-		u.refund(r.price)
+		r.refund()
 	case Uncertain:
 		if r.price > 0 {
 			u.Uncertain = true
