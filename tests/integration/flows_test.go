@@ -256,6 +256,26 @@ func TestSameMetric(t *testing.T) {
 	}
 }
 
+func TestPartialHistoryKeepsUnaffectedWindows(t *testing.T) {
+	s := testServer(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/v2/wordstat/dynamics" {
+			points := make([]object, 24)
+			for i := range points {
+				points[i] = object{"date": time.Date(2024, time.Month(12+i), 1, 0, 0, 0, 0, time.UTC).Format(time.RFC3339), "count": "10"}
+			}
+			delete(points[9], "count")
+			body, err := json.Marshal(object{"results": points})
+			return response(string(body)), err
+		}
+		return normal(r)
+	}, false)
+	d := rawCall(t, s, "topic_candidates", object{"market": "RU", "seeds": []string{"чай"}})
+	row := d["candidates"].([]any)[0].(object)
+	changes := row["changes"].(object)
+	if d["status"] != "partial" || issueCode(d) != "missing_period" || row["history"] != "incomplete" || changes["recent"] != 30.0 || changes["change_pct"] != 0.0 || changes["year_ago"] != nil || row["peak_month"] != nil || d["usage"].(object)["dynamics"] != 1.0 {
+		t.Fatal(d)
+	}
+}
 func TestMissingSeedCountIsVisible(t *testing.T) {
 	s := testServer(t, func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/v2/wordstat/topRequests" {

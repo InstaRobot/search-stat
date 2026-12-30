@@ -73,7 +73,19 @@ func loadEnvironment() (*Config, error) {
 	if !validToken(key) || key == token {
 		return nil, errors.New("YANDEX_API_KEY")
 	}
-	mapping, err := wordstatRegions(markets, regions)
+	// Optional subset for installations serving additional RSS-only countries.
+	selected := markets
+	if raw, set := os.LookupEnv("YANDEX_MARKETS"); set {
+		selected = make(map[string]bool)
+		for code := range strings.SplitSeq(raw, ",") {
+			code = strings.TrimSpace(code)
+			if !markets[code] || selected[code] {
+				return nil, errors.New("YANDEX_MARKETS")
+			}
+			selected[code] = true
+		}
+	}
+	mapping, err := wordstatRegions(selected, regions)
 	if err != nil {
 		return nil, err
 	}

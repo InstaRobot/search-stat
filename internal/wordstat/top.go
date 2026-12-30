@@ -24,6 +24,7 @@ type Top struct {
 	Parent, Expression    string
 	TotalCount            *int64
 	MissingRows           bool
+	MissingParentCount    bool
 	Results, Associations []TopRow
 }
 
@@ -136,7 +137,22 @@ func parseTop(data []byte, parent, expr string) (*Top, *provider.Failure) {
 	if !validResults || !validAssociations {
 		return nil, invalid
 	}
-	return &Top{Parent: parent, Expression: expr, TotalCount: raw.TotalCount.value, MissingRows: len(results) != len(raw.Results) || len(associations) != len(raw.Associations), Results: results, Associations: associations}, nil
+	top := &Top{
+		Parent: parent, Expression: expr, TotalCount: raw.TotalCount.value,
+		MissingRows: len(results) != len(raw.Results) || len(associations) != len(raw.Associations),
+		Results:     results, Associations: associations,
+	}
+	if len(results) != len(raw.Results) {
+		scope := model.Scope{}
+		key := scope.Key(parent)
+		for _, row := range raw.Results {
+			if row.Count.value == nil && scope.Key(row.Phrase) == key {
+				top.MissingParentCount = true
+				break
+			}
+		}
+	}
+	return top, nil
 }
 
 func validDevice(device string) bool {

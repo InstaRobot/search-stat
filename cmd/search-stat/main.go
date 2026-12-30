@@ -57,12 +57,35 @@ func serve(ctx context.Context, s *http.Server) error {
 	}
 }
 
+func startupWarnings(cfg *config.Config, w io.Writer) {
+	enc := json.NewEncoder(w)
+	warn := func(code string) { _ = enc.Encode(map[string]string{"status": "warning", "code": code}) }
+	for _, agent := range cfg.Agents {
+		if len(agent.Key) < 32 {
+			warn("short_agent_token")
+			break
+		}
+	}
+	if cfg.Wordstat.Enabled && (cfg.Limits.Default == nil || cfg.Limits.Maximum == nil || cfg.Limits.Daily == nil) {
+		warn("wordstat_limits_missing")
+	}
+	if _, file := os.LookupEnv("SEARCH_STAT_CONFIG"); file {
+		for _, name := range []string{"DEFAULT_BUDGET_KOPECKS", "MAX_BUDGET_KOPECKS", "DAILY_BUDGET_KOPECKS"} {
+			if _, set := os.LookupEnv(name); set {
+				warn("environment_limits_ignored")
+				break
+			}
+		}
+	}
+}
+
 type client interface {
 	wordstat.Client
 	trends.Client
 }
 
 func newServer(ctx context.Context, cfg *config.Config, c client, logs io.Writer) *http.Server {
+	startupWarnings(cfg, logs)
 	tools := mcpserver.NewWithShutdown(ctx, cfg, service.TopicsService{
 		MetricsService: service.MetricsService{Client: c, Config: cfg.Wordstat, Now: time.Now},
 		RSS:            c, FeedConfig: cfg.GoogleTrendsRSS,

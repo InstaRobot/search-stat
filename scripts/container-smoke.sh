@@ -70,7 +70,7 @@ check_client() {
 
 check_access() {
     url="http://$(docker port "$cid" 8080/tcp)"
-    curl --noproxy '*' -fsS --retry 5 --retry-connrefused --retry-delay 1 --max-time 3 "$url/ready" | grep -qx ready
+    curl --noproxy '*' -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 3 "$url/ready" | grep -qx ready
     curl --noproxy '*' -fsS --max-time 3 "$url/live" | grep -qx live
     request 401
     request 401 -H "Authorization: Bearer $3"

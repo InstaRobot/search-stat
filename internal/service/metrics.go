@@ -74,18 +74,20 @@ func (s MetricsService) KeywordMetrics(ctx context.Context, ledger *budget.Ledge
 	data, issue := prepareMetrics(in)
 	if issue == nil && in.Window == "history" {
 		span, issue = wordstat.NewHistoryRange(in.Period, in.From, in.To, now())
-		// Allow up to ~200 bytes per unique point for the structured and
-		// escaped text copies together, leaving space for the MCP envelope.
-		// Repeated phrases reuse one paid history. The encoder still enforces
-		// the exact byte limit on the final response, including duplicates.
+		// Allow ~200 bytes per point for both copies. A new paid result
+		// must fit together with the preceding rows, even repeated ones.
+		// A duplicate-only tail costs nothing and can be trimmed at encoding.
 		const maxPaidPoints = 20000
 		if issue == nil && len(in.Phrases)*span.Len() > maxPaidPoints {
-			unique := make(map[model.CandidateKey]bool)
-			for _, p := range in.Phrases {
-				unique[(model.Scope{}).Key(p)] = true
-			}
-			if len(unique)*span.Len() > maxPaidPoints {
-				issue = &model.Issue{Code: model.ResponseLimit, Source: model.Service, Message: "Split history into batches of at most 20000 periods across unique phrases"}
+			scope := model.Scope{Match: in.Match}
+			seen := make(map[model.CandidateKey]bool)
+			for i, p := range in.Phrases {
+				key := scope.Key(p)
+				if !seen[key] && (i+1)*span.Len() > maxPaidPoints {
+					issue = &model.Issue{Code: model.ResponseLimit, Source: model.Service, Message: "Split history into batches of at most 20000 periods across phrases"}
+					break
+				}
+				seen[key] = true
 			}
 		}
 	}
@@ -253,6 +255,9 @@ func rollingCount(top *wordstat.Top, match string) (*int64, model.Code) {
 		return nil, model.ConflictingCount
 	}
 	if count == nil {
+		if top.MissingParentCount {
+			return nil, model.MissingCount
+		}
 		return nil, model.NoExactMatch
 	}
 	return count, code

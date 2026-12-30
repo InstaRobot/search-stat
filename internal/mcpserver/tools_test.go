@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -161,6 +162,14 @@ func TestProtocols(t *testing.T) {
 		first = string(r.StructuredContent)
 	}
 }
+func TestMissingWindowHint(t *testing.T) {
+	h, f := setup()
+	got := rpc(t, h, "2025-11-25", "tools/call", "keyword_metrics", `{"market":"RU","phrases":["tea"]}`)
+	if !got.IsError || len(got.Content) != 1 || !strings.Contains(got.Content[0].Text, "window") || strings.Contains(got.Content[0].Text, "period") || f.calls.Load() != 0 {
+		t.Fatal(got)
+	}
+}
+
 func TestInvalid(t *testing.T) {
 	h, f := setup()
 	w := httptest.NewRecorder()

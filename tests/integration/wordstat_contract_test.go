@@ -70,6 +70,8 @@ func TestSparseWordstat(t *testing.T) {
 		{"empty object", `{}`, "broad", "missing_count", nil},
 		{"total zero", `{"totalCount":"0"}`, "phrase", "", 0.0},
 		{"omitted lists", `{"totalCount":"45"}`, "exact", "no_exact_match", nil},
+		{"matching row without count", `{"totalCount":"45","results":[{"phrase":"Red  tea"}]}`, "exact", "missing_count", nil},
+		{"different row without count", `{"totalCount":"45","results":[{"phrase":"tea red"}]}`, "exact", "no_exact_match", nil},
 		{"reordered", `{"totalCount":"45","results":[{"phrase":"tea red","count":"45"}]}`, "exact", "no_exact_match", nil},
 		{"contradiction", `{"totalCount":"10","results":[{"phrase":"red tea","count":"1000"}],"associations":[]}`, "exact", "conflicting_count", nil},
 		{"missing associations", `{"totalCount":"9","results":[{"phrase":"red tea","count":"6"}]}`, "exact", "", 6.0},

@@ -68,7 +68,7 @@ func NewWithShutdown(shutdown context.Context, cfg *config.Config, s service.Top
 	register(server, limiter, tools["google_trending_now"], a.trending)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Logger: slog.New(slog.DiscardHandler), Stateless: true, JSONResponse: true})
 	mux := http.NewServeMux()
-	mux.Handle("POST /mcp", access.Middleware(cfg, boundedBody(shutdown, handler)))
+	mux.Handle("POST /mcp", access.Middleware(cfg, boundedBody(shutdown, len(cfg.Agents) > 1, handler)))
 	return mux
 }
 
@@ -194,8 +194,8 @@ func list[T any](now func() time.Time, l *budget.Ledger, market string, source m
 
 type requestKey struct{}
 
-func boundedBody(shutdown context.Context, next http.Handler) http.Handler {
-	active := &activeCalls{calls: make(map[*callHandle]struct{})}
+func boundedBody(shutdown context.Context, shared bool, next http.Handler) http.Handler {
+	active := &activeCalls{shared: shared, calls: make(map[*callHandle]struct{})}
 	// Uploads and cancellations have their own limits, independent of active calls.
 	uploads := make(chan struct{}, maxCalls)
 	cancellations := make(chan struct{}, maxCalls)

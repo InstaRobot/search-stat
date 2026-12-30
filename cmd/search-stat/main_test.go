@@ -104,6 +104,62 @@ func TestShutdownDeliversUsage(t *testing.T) {
 		t.Fatal("shutdown blocked")
 	}
 }
+func TestStartupWarnings(t *testing.T) {
+	t.Setenv("SEARCH_STAT_CONFIG", "/never-print-this")
+	t.Setenv("MAX_BUDGET_KOPECKS", "123457")
+	cfg := &config.Config{Agents: []config.AccessKey{{ID: "secret-id", Key: "tiny"}}}
+	cfg.Wordstat.Enabled = true
+	var b bytes.Buffer
+	newServer(t.Context(), cfg, new(fake), &b)
+	for _, field := range []string{"short_agent_token", "wordstat_limits_missing", "environment_limits_ignored"} {
+		if !strings.Contains(b.String(), field) {
+			t.Error("missing warning", field)
+		}
+	}
+	for _, private := range []string{"secret-id", "tiny", "123457", "never-print-this"} {
+		if strings.Contains(b.String(), private) {
+			t.Error("sensitive warning")
+		}
+	}
+}
+
+func TestOtherAgentKeepsASlot(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f := &fake{started: make(chan struct{}, 16)}
+	cfg := &config.Config{Agents: []config.AccessKey{{ID: "a", Key: "private-key"}, {ID: "b", Key: "another-key"}}}
+	cfg.Wordstat.Enabled = true
+	cfg.Wordstat.Markets = map[string]config.Region{"RU": {ID: "1", Label: "Russia"}}
+	h := newServer(ctx, cfg, f, io.Discard).Handler
+	done := make(chan struct{}, 15)
+	for range 15 {
+		go func() { request(h, ideas); done <- struct{}{} }()
+	}
+	for range 15 {
+		select {
+		case <-f.started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("missing request")
+		}
+	}
+	// Use a quick tools/list to avoid blocking even with a broken limiter.
+	list := `{"jsonrpc":"2.0","method":"tools/list","id":17,"params":{}}`
+	if request(h, list) != 429 {
+		t.Error("one agent could occupy every slot")
+	}
+	other := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer another-key")
+		h.ServeHTTP(w, r)
+	})
+	if request(other, list) != 200 {
+		t.Error("last slot unavailable to other agent")
+	}
+	cancel()
+	for range 15 {
+		<-done
+	}
+}
+
 func TestHealth(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

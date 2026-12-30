@@ -255,6 +255,9 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 		_, trend := rss[key]
 		if input || trend {
 			summary := SeedSummary{Phrase: p, Kind: model.Seed, TotalCount: top.TotalCount, Reason: "no_matching_row"}
+			if top.MissingParentCount {
+				summary.Reason = string(model.MissingCount)
+			}
 			if !input {
 				summary.Kind = model.RSS
 			}

@@ -67,6 +67,16 @@ func TestBatchResetAndCachedResults(t *testing.T) {
 		t.Fatal(m.Result)
 	}
 }
+func TestHistorySizeRespectsRawSpacingAndLongPrefixes(t *testing.T) {
+	s := metricsFixture(t)
+	for _, phrases := range [][]string{{"a b", "a  b", "a   b"}, {"a", "a", "b"}} {
+		got := s.KeywordMetrics(t.Context(), budget.New(nil, 100), MetricsInput{Match: "raw", Phrases: phrases, Market: "RU", Window: "history", From: "2000-01-01", To: "2025-12-31", Period: "day"})
+		if got.Status != model.Error || got.Usage.PaidCalls != 0 || got.Issues[0].Code != model.ResponseLimit {
+			t.Error(phrases, got.Usage)
+		}
+	}
+}
+
 func TestHistorySizeBeforeSpending(t *testing.T) {
 	s := metricsFixture(t)
 	phrases := make([]string, 20)

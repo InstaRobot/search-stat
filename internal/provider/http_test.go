@@ -203,6 +203,23 @@ func checkWordstatPacing(t *testing.T, firstDial, secondDial, firstWrite time.Du
 	})
 }
 
+type interruptedBody struct{}
+
+func (interruptedBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+func (interruptedBody) Close() error             { return nil }
+func TestInterruptedResponseAfterSuccessHeaders(t *testing.T) {
+	c := NewClientWithTransport("demo", roundTrip(func(*http.Request) (*http.Response, error) {
+		resp := reply(200)
+		resp.Body = interruptedBody{}
+		return resp, nil
+	}))
+	l := budget.New(nil, 1)
+	body, fail := c.Wordstat(t.Context(), l, budget.Top, []byte("{}"))
+	if fail == nil || fail.Code != model.ProviderUnavailable || body != nil || l.Usage().EstimatedKopecks != 2 || l.Usage().PaidCalls != 1 {
+		t.Fatal(fail, l.Usage())
+	}
+}
+
 func TestSingleAttempt(t *testing.T) {
 	for _, tc := range []struct {
 		status int

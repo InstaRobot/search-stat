@@ -11,7 +11,7 @@ func runtimeEnv(t *testing.T) {
 	for _, k := range []string{
 		"DEFAULT_BUDGET_KOPECKS", "MAX_BUDGET_KOPECKS", "DAILY_BUDGET_KOPECKS",
 		"SEARCH_STAT_CONFIG", "YANDEX_API_KEY", "YANDEX_FOLDER_ID",
-		"GOOGLE_TRENDS_ENABLED", "MARKETS", "MCP_ALLOWED_ORIGINS", "YANDEX_REGIONS",
+		"GOOGLE_TRENDS_ENABLED", "MARKETS", "MCP_ALLOWED_ORIGINS", "YANDEX_REGIONS", "YANDEX_MARKETS",
 	} {
 		t.Setenv(k, "")
 		if err := os.Unsetenv(k); err != nil {
@@ -99,6 +99,21 @@ func TestEnvironmentGoogleOnlyMarket(t *testing.T) {
 	cfg, err := Load()
 	if err != nil || cfg.Wordstat.Enabled || !maps.Equal(cfg.GoogleTrendsRSS.Markets, map[string]bool{"DE": true}) {
 		t.Fatal("Google-only markets must not need Wordstat region IDs")
+	}
+}
+
+func TestMixedMarketSubset(t *testing.T) {
+	runtimeEnv(t)
+	t.Setenv("YANDEX_API_KEY", "test-provider-token")
+	t.Setenv("MARKETS", "RU,RS,DE")
+	t.Setenv("YANDEX_MARKETS", "RU, RS")
+	cfg, err := Load()
+	if err != nil || len(cfg.Wordstat.Markets) != 2 || !cfg.GoogleTrendsRSS.Markets["DE"] {
+		t.Fatal("expected Google only for DE", err)
+	}
+	for _, v := range []string{"RU,US", "RU,RU", "", "ru"} {
+		t.Setenv("YANDEX_MARKETS", v)
+		assertField(t, "YANDEX_MARKETS")
 	}
 }
 

@@ -16,8 +16,9 @@ const maxCalls = 16
 // Keep only the handles for occupied slots. Each call owns its slot even if
 // another client of the same agent happens to use the same JSON-RPC ID.
 type activeCalls struct {
-	mu    sync.Mutex
-	calls map[*callHandle]struct{}
+	shared bool
+	mu     sync.Mutex
+	calls  map[*callHandle]struct{}
 }
 
 type callHandle struct {
@@ -32,8 +33,22 @@ func (a *activeCalls) begin(ctx context.Context, req *jsonrpc.Request) (context.
 	if len(a.calls) >= maxCalls {
 		return nil, nil
 	}
+	agent := access.AgentID(ctx)
+	// A single principal cannot occupy the final slot on a shared server.
+	if a.shared && len(a.calls) == maxCalls-1 {
+		same := true
+		for h := range a.calls {
+			if h.agent != agent {
+				same = false
+				break
+			}
+		}
+		if same {
+			return nil, nil
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
-	h := &callHandle{agent: access.AgentID(ctx), cancel: cancel}
+	h := &callHandle{agent: agent, cancel: cancel}
 	if req != nil && req.Method == "tools/call" {
 		h.id = req.ID
 	}
