@@ -74,7 +74,10 @@ var country = regexp.MustCompile(`^[A-Z]{2}$`)
 // Load validates all runtime settings before the caller opens a listener.
 // Never propagate decoder or filesystem errors containing input values.
 func Load() (*Config, error) {
-	path := os.Getenv(envName)
+	path, useFile := os.LookupEnv(envName)
+	if !useFile {
+		return loadEnvironment()
+	}
 	if !filepath.IsAbs(path) {
 		return nil, errors.New(envName)
 	}
@@ -84,9 +87,7 @@ func Load() (*Config, error) {
 	}
 	defer func() { _ = f.Close() }() // Read-only file, decoding errors are checked below.
 	var raw fileConfig
-	dec := json.NewDecoder(f)
-	dec.DisallowUnknownFields()
-	if dec.Decode(&raw) != nil || dec.Decode(new(any)) != io.EOF {
+	if !decodeJSON(f, &raw) {
 		return nil, errors.New(envName)
 	}
 
@@ -105,9 +106,7 @@ func Load() (*Config, error) {
 		},
 	}
 	for _, origin := range raw.AllowedOrigins {
-		u, err := url.Parse(origin)
-		if err != nil || origin != "https://"+u.Host || !validHost(u.Hostname()) ||
-			strings.HasSuffix(u.Host, ":") || (u.Port() != "" && !validPort(u.Port())) {
+		if !validOrigin(origin) {
 			return nil, errors.New("allowed_origins")
 		}
 		c.AllowedOrigins[origin] = true
@@ -137,6 +136,18 @@ func Load() (*Config, error) {
 		return nil, errors.New("google_trends_rss.markets")
 	}
 	return c, nil
+}
+
+func decodeJSON(r io.Reader, dst any) bool {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	return dec.Decode(dst) == nil && dec.Decode(new(any)) == io.EOF
+}
+
+func validOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && origin == "https://"+u.Host && validHost(u.Hostname()) &&
+		!strings.HasSuffix(u.Host, ":") && (u.Port() == "" || validPort(u.Port()))
 }
 
 func loadAgents(dir string, agents []AccessKey) error {
@@ -171,11 +182,15 @@ func (w *Wordstat) load(dir string) error {
 		return errors.New("wordstat.markets")
 	}
 	for code, r := range w.Markets {
-		if !country.MatchString(code) || strings.TrimSpace(r.ID) == "" || strings.TrimSpace(r.Label) == "" {
+		if !country.MatchString(code) || !r.valid() {
 			return errors.New("wordstat.markets")
 		}
 	}
 	return nil
+}
+
+func (r Region) valid() bool {
+	return strings.TrimSpace(r.ID) != "" && strings.TrimSpace(r.Label) != ""
 }
 
 func readKey(dir, path string) (string, string) {

@@ -65,6 +65,10 @@ request() {
 
 check_client() {
     start "$1" "$2"
+    check_access "$1" "$2" "$3"
+}
+
+check_access() {
     url="http://$(docker port "$cid" 8080/tcp)"
     curl --noproxy '*' -fsS --retry 5 --retry-connrefused --retry-delay 1 --max-time 3 "$url/ready" | grep -qx ready
     curl --noproxy '*' -fsS --max-time 3 "$url/live" | grep -qx live
@@ -79,6 +83,11 @@ check_client() {
 
 check_client author smoke-author smoke-editor
 check_client editor smoke-editor smoke-author
+cid=$(docker run -d --read-only -p 127.0.0.1::8080 \
+    -e MCP_AUTH_TOKEN=smoke-env -e GOOGLE_TRENDS_ENABLED=true -e MARKETS=RU,RS \
+    -e YANDEX_FOLDER_ID=demo -e YANDEX_API_KEY=smoke-provider "$image")
+check_access environment smoke-env smoke-provider
+
 start missing ''
 for attempt in 1 2 3 4 5; do
     [ "$(docker inspect -f '{{.State.Status}}' "$cid")" = exited ] && break
