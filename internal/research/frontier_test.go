@@ -20,6 +20,53 @@ func options(g graph, calls *[]string) Options {
 		}}
 }
 
+func TestAssociationPriorityAcrossDepths(t *testing.T) {
+	for _, limit := range []int{2, 3} {
+		var calls []string
+		o := options(graph{"A": {{Phrase: "B", Count: 10}}, "B": {{Phrase: "C", Count: 5}}}, &calls)
+		o.IncludeAssociations = true
+		o.CandidateLimit = limit
+		o.HistoryLimit = 2
+		o.Rankings = []string{"popular", "overall"}
+		o.History = func(row *analysis.RankInput) (bool, model.Code) {
+			calls = append(calls, "history "+row.Phrase)
+			return true, ""
+		}
+		top := o.Top
+		o.Top = func(p string) (*wordstat.Top, model.Code) {
+			batch, code := top(p)
+			batch.Associations = []wordstat.TopRow{{Phrase: "D", Count: 900}, {Phrase: "c", Count: 10}}
+			return batch, code
+		}
+		got := Walk(t.Context(), []string{"A"}, o)
+		if !slices.Equal(calls, []string{"A", "history B", "B", "history C"}) || got.Found != 3 || len(got.Rows) != limit || got.DirectCount != 2 {
+			t.Fatal(calls, got)
+		}
+		c := got.Rows[1]
+		if c.Phrase != "C" || *c.Count30D != 5 || c.CountKind != model.Results || len(c.Origins) != 3 {
+			t.Fatal(c.Candidate)
+		}
+		if limit == 2 && !slices.Contains(got.Stops, string(model.CandidateLimit)) || limit == 3 && (got.Rows[2].Phrase != "D" || got.Rows[2].HistoryReason != model.HistoryLimit) {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestAssociationDuplicateAtExactLimit(t *testing.T) {
+	o := Options{
+		MaxDepth: 2, CandidateLimit: 1, IncludeAssociations: true,
+		Rankings: []string{"popular"}, Priority: "popular",
+		Top: func(p string) (*wordstat.Top, model.Code) {
+			rows := []wordstat.TopRow{{Phrase: p, Count: 8}}
+			return &wordstat.Top{Parent: p, Results: rows, Associations: rows}, ""
+		},
+	}
+	got := Walk(t.Context(), []string{"A"}, o)
+	if got.Found != 1 || len(got.Rows) != 1 || !slices.Equal(got.Stops, []string{"queue_empty"}) {
+		t.Fatal(got)
+	}
+}
+
 func TestDepthCycle(t *testing.T) {
 	g := graph{"A": {{Phrase: "B", Count: 10}}, "B": {{Phrase: "a", Count: 5}, {Phrase: "C", Count: 9}}}
 	for depth := 1; depth <= 3; depth++ {

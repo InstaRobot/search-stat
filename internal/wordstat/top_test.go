@@ -96,7 +96,7 @@ func TestTopUniquePerCall(t *testing.T) {
 
 func TestSparseTopRows(t *testing.T) {
 	top, fail := parseTop([]byte(`{"results":[{"phrase":"пропуск"},{"phrase":"ноль","count":"0"}],"associations":[]}`), "p", "p")
-	if fail != nil || top.TotalCount != nil || !top.MissingRows || len(top.Results) != 1 || top.Results[0] != (TopRow{"ноль", 0}) {
+	if fail != nil || top.TotalCount != nil || !top.MissingResults || top.MissingAssociations || len(top.Results) != 1 || top.Results[0] != (TopRow{"ноль", 0}) {
 		t.Fatal(top, fail)
 	}
 	for _, data := range []string{"null", `{"error":"denied"}`, `{"results":null}`, `{"associations":[{}]}`} {

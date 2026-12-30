@@ -12,6 +12,7 @@ import (
 type Options struct {
 	Scope                                  model.Scope
 	MaxDepth, CandidateLimit, HistoryLimit int
+	IncludeAssociations                    bool
 	Rankings                               []string
 	Priority                               string
 	Rank                                   analysis.RankOptions
@@ -23,6 +24,7 @@ type Result struct {
 	OmittedSeeds            map[model.CandidateKey]string
 	Rows                    []analysis.RankInput
 	Found, HistoryAttempted int
+	DirectCount             int // Rows[:DirectCount] contains only direct results.
 	Stops                   []string
 	ExpansionSkipped        map[string]model.Code
 }
@@ -43,11 +45,22 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 	for _, p := range seeds {
 		all.Add(o.Scope, p, 0, model.Origin{Kind: model.Seed})
 	}
+	// Defer associations until every direct layer has had first use of
+	// the budget. A later result may also match an earlier association.
+	type batch struct {
+		top   *wordstat.Top
+		depth int
+	}
+	var pending []batch
 	queue := slices.Clone(all.Items)
 	visited := make(map[string]bool)
 	admitted := make(map[string]bool)
 	var halt model.Code
-	for depth := 1; len(queue) > 0; depth++ {
+	for depth := 1; ; depth++ {
+		if len(queue) == 0 {
+			r.stop("queue_empty")
+			break
+		}
 		for _, c := range queue {
 			if ctx.Err() != nil && halt == "" {
 				halt = model.Deadline
@@ -56,7 +69,10 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 				top, code := o.Top(c.Phrase)
 				halt = code
 				if top != nil {
-					top.AddIdeas(&all, o.Scope, depth)
+					top.AddResults(&all, o.Scope, depth)
+					if o.IncludeAssociations && len(top.Associations) > 0 {
+						pending = append(pending, batch{top, depth})
+					}
 				}
 			}
 			if halt != "" {
@@ -66,36 +82,8 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 			visited[c.ID] = true
 		}
 
-		// Merge all observations in the layer before applying the candidate cap.
-		var layer []analysis.RankInput
 		r.Found = 0
-		for _, c := range all.Items {
-			if c.Count30D == nil {
-				continue
-			}
-			r.Found++
-			if c.Depth == 0 && !admitted[c.ID] {
-				reason := string(model.CandidateLimit)
-				if *c.Count30D < o.Rank.MinVolume {
-					reason = "below_min_volume"
-				}
-				r.OmittedSeeds[c.Key] = reason
-			}
-			if !admitted[c.ID] && *c.Count30D >= o.Rank.MinVolume {
-				layer = append(layer, analysis.RankInput{Candidate: c})
-			}
-		}
-		slices.SortFunc(layer, analysis.CompareVolume)
-		remaining := o.CandidateLimit - len(r.Rows)
-		overflow := len(layer) > remaining
-		if overflow {
-			layer = layer[:remaining]
-			r.stop(string(model.CandidateLimit))
-		}
-		for _, row := range layer {
-			admitted[row.ID] = true
-			delete(r.OmittedSeeds, row.Key)
-		}
+		layer, overflow := r.admitLayer(all.Items, model.Results, admitted, o)
 		halt = r.checkHistory(ctx, o, layer, halt)
 		r.Rows = append(r.Rows, layer...)
 		if ctx.Err() != nil && halt == "" {
@@ -108,7 +96,7 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 			if !overflow && halt == "" {
 				r.stop("max_depth")
 			}
-			return r
+			break
 		}
 		// A full layer is a limit only when a qualifying row or a
 		// requested expansion would otherwise have been included.
@@ -131,11 +119,60 @@ func Walk(ctx context.Context, seeds []string, o Options) Result {
 			}
 		}
 		if halt != "" && (halt != model.CandidateLimit || overflow || len(r.ExpansionSkipped) > 0) {
-			return r
+			break
 		}
 	}
-	r.stop("queue_empty")
+	r.DirectCount = len(r.Rows)
+	if len(pending) == 0 {
+		return r
+	}
+	for _, b := range pending {
+		b.top.AddAssociations(&all, o.Scope, b.depth)
+	}
+	related, _ := r.admitLayer(all.Items, model.Associations, admitted, o)
+	if len(related) == 0 {
+		return r
+	}
+	if stop := r.checkHistory(ctx, o, related, halt); stop != "" {
+		r.stop(string(stop))
+	}
+	r.Rows = append(r.Rows, related...)
 	return r
+}
+
+// Merge observations before applying the cap. CountKind favors direct
+// results so a phrase found in both groups is considered only once.
+func (r *Result) admitLayer(candidates []*model.Candidate, kind model.OriginKind, admitted map[string]bool, o Options) ([]analysis.RankInput, bool) {
+	var layer []analysis.RankInput
+
+	for _, c := range candidates {
+		if c.CountKind != kind || c.Count30D == nil {
+			continue
+		}
+		r.Found++
+		if c.Depth == 0 && !admitted[c.ID] {
+			reason := string(model.CandidateLimit)
+			if *c.Count30D < o.Rank.MinVolume {
+				reason = "below_min_volume"
+			}
+			r.OmittedSeeds[c.Key] = reason
+		}
+		if !admitted[c.ID] && *c.Count30D >= o.Rank.MinVolume {
+			layer = append(layer, analysis.RankInput{Candidate: c})
+		}
+	}
+	slices.SortFunc(layer, analysis.CompareVolume)
+	remaining := o.CandidateLimit - len(r.Rows)
+	overflow := len(layer) > remaining
+	if overflow {
+		r.stop(string(model.CandidateLimit))
+		layer = layer[:remaining]
+	}
+	for _, row := range layer {
+		admitted[row.ID] = true
+		delete(r.OmittedSeeds, row.Key)
+	}
+	return layer, overflow
 }
 
 func (r *Result) checkHistory(ctx context.Context, o Options, layer []analysis.RankInput, halt model.Code) model.Code {

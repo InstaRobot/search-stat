@@ -111,8 +111,15 @@ func TestDefaultGrowthBeyondTopTwenty(t *testing.T) {
 			found = append(found, row.Phrase)
 		}
 	}
-	if !slices.Equal(found, []string{"чай 30", "чай 45", "чай 60"}) || used != 71 {
+	if !slices.Equal(found, []string{"чай 30", "чай 45"}) || used != 51 || result.Found != 50 {
 		t.Fatal(found, used)
+	}
+	used = 0
+	o.IncludeAssociations = true
+	result = research.Walk(t.Context(), []string{"чай"}, o)
+	related, _ := rankTopics(result.Rows[result.DirectCount:], o)
+	if used != 71 || result.DirectCount != 50 || len(result.Rows) != 70 || !slices.Equal(related["growing"], []string{result.Rows[59].ID}) || result.Rows[59].Phrase != "чай 60" {
+		t.Fatal(used, result.DirectCount, related)
 	}
 }
 

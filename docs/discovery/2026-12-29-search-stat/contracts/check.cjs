@@ -47,12 +47,18 @@ for (const [name, [input, output]] of registry) {
     }
     const ids = new Set(r.candidates.map(c => c.id))
     assert.equal(ids.size, r.candidates.length)
-    for (const ranking of Object.values(r.rankings)) {
-      assert(ranking.every(id => ids.has(id)))
-      assert.equal(new Set(ranking).size, ranking.length)
+    const related = c => c.reasons.includes('association_only')
+    assert.equal(Boolean(r.association_rankings), Boolean(args.include_associations))
+    for (const [lists, group] of [[r.rankings, false], [r.association_rankings, true]]) {
+      const members = new Set(r.candidates.filter(c => related(c) === group).map(c => c.id))
+      for (const ranking of Object.values(lists ?? {})) {
+        assert(ranking.every(id => members.has(id)))
+        assert.equal(new Set(ranking).size, ranking.length)
+      }
     }
-    const max = Math.max(...r.candidates.map(c => c.count_30d))
     for (const c of r.candidates) {
+      assert.equal(related(c), !c.origins.some(o => o.kind === 'results'))
+      const max = Math.max(...r.candidates.filter(x => related(x) === related(c)).map(x => x.count_30d))
       const m = c.changes
       assert.equal(m.delta_previous, m.recent - m.previous)
       assert.equal(m.delta_year, m.recent - m.year_ago)

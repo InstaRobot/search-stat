@@ -291,7 +291,8 @@
         "history_limit": 2,
         "result_limit": 2,
         "budget_kopecks": 6,
-        "include_google_trends": false
+        "include_google_trends": false,
+        "include_associations": true
       },
       "result": {
         "market": "RU",
@@ -383,25 +384,22 @@
             },
             "peak_month": null,
             "season_index": 1,
-            "score": 74.38,
+            "score": 84.62,
             "reasons": [
               "popular",
-              "growing"
+              "growing",
+              "association_only"
             ],
             "history": "ready"
           }
         ],
         "rankings": {
           "popular": [
-            "a",
-            "b"
+            "a"
           ],
-          "growing": [
-            "b"
-          ],
+          "growing": [],
           "seasonal": [],
           "overall": [
-            "b",
             "a"
           ],
           "emerging": [],
@@ -427,7 +425,21 @@
             "total_count": 30000,
             "reason": "no_matching_row"
           }
-        ]
+        ],
+        "association_rankings": {
+          "popular": [
+            "b"
+          ],
+          "growing": [
+            "b"
+          ],
+          "seasonal": [],
+          "overall": [
+            "b"
+          ],
+          "emerging": [],
+          "possibly_new": []
+        }
       }
     },
     {
@@ -441,7 +453,8 @@
         "history_limit": 2,
         "result_limit": 2,
         "budget_kopecks": 6,
-        "include_google_trends": true
+        "include_google_trends": true,
+        "include_associations": true
       },
       "result": {
         "market": "RU",
@@ -541,25 +554,22 @@
             },
             "peak_month": null,
             "season_index": 1,
-            "score": 74.38,
+            "score": 84.62,
             "reasons": [
               "popular",
-              "growing"
+              "growing",
+              "association_only"
             ],
             "history": "ready"
           }
         ],
         "rankings": {
           "popular": [
-            "a",
-            "b"
+            "a"
           ],
-          "growing": [
-            "b"
-          ],
+          "growing": [],
           "seasonal": [],
           "overall": [
-            "b",
             "a"
           ],
           "emerging": [],
@@ -585,7 +595,21 @@
             "total_count": 30000,
             "reason": "no_matching_row"
           }
-        ]
+        ],
+        "association_rankings": {
+          "popular": [
+            "b"
+          ],
+          "growing": [
+            "b"
+          ],
+          "seasonal": [],
+          "overall": [
+            "b"
+          ],
+          "emerging": [],
+          "possibly_new": []
+        }
       }
     },
     {
@@ -1053,7 +1077,8 @@
           "exclude": [
             "вакансия"
           ]
-        }
+        },
+        "include_associations": true
       },
       "result": {
         "market": "RU",
@@ -1152,25 +1177,22 @@
             },
             "peak_month": null,
             "season_index": 1,
-            "score": 74.38,
+            "score": 84.62,
             "reasons": [
               "popular",
-              "growing"
+              "growing",
+              "association_only"
             ],
             "history": "ready"
           }
         ],
         "rankings": {
           "popular": [
-            "a",
-            "b"
+            "a"
           ],
-          "growing": [
-            "b"
-          ],
+          "growing": [],
           "seasonal": [],
           "overall": [
-            "b",
             "a"
           ],
           "emerging": [],
@@ -1196,7 +1218,21 @@
             "total_count": 30000,
             "reason": "no_matching_row"
           }
-        ]
+        ],
+        "association_rankings": {
+          "popular": [
+            "b"
+          ],
+          "growing": [
+            "b"
+          ],
+          "seasonal": [],
+          "overall": [
+            "b"
+          ],
+          "emerging": [],
+          "possibly_new": []
+        }
       }
     }
   ],

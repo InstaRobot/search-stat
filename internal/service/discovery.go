@@ -182,7 +182,7 @@ func (s MetricsService) KeywordIdeas(ctx context.Context, l *budget.Ledger, in I
 			}
 			continue
 		}
-		if top.MissingRows {
+		if top.MissingResults || top.MissingAssociations {
 			out.Issues = append(out.Issues, metricFailure(model.MissingCount, i))
 		}
 		checked = true

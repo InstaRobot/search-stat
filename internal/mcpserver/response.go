@@ -60,12 +60,15 @@ func encodeResult(out toolOutput, limit int) (json.RawMessage, model.Status, err
 		})
 	case service.TopicsResult:
 		r.TopicsData = new(*r.TopicsData)
-		rankings := r.Rankings
+		rankings, associations := r.Rankings, r.AssociationRankings
 		total := len(r.Candidates)
 		return fitRows(&r.Result, r.Candidates, limit, func(rows []service.Topic) any {
-			r.Candidates, r.Rankings = rows, rankings
+			r.Candidates, r.Rankings, r.AssociationRankings = rows, rankings, associations
 			if len(rows) < total {
 				r.Rankings = retainedRankings(rankings, rows)
+				if associations != nil {
+					r.AssociationRankings = retainedRankings(associations, rows)
+				}
 				// Found, RSSSelected and HistoryAttempted describe work done.
 				// Count complete and unverified candidates in the visible rows.
 				r.Coverage.Admitted = len(rows)

@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"context"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -41,6 +42,7 @@ type TopicsInput struct {
 
 	Market              string   `json:"market"`
 	Seeds               []string `json:"seeds"`
+	IncludeAssociations bool     `json:"include_associations"`
 	IncludeGoogleTrends bool     `json:"include_google_trends"`
 	TrendFilter         struct {
 		Language string   `json:"language"`
@@ -91,10 +93,11 @@ type TopicsData struct {
 	Comparison    string           `json:"comparison"`
 	VolumeWeight  float64          `json:"volume_weight"`
 
-	Coverage    Coverage            `json:"coverage"`
-	Candidates  []Topic             `json:"candidates"`
-	Rankings    map[string][]string `json:"rankings"`
-	StopReasons []string            `json:"stop_reasons"`
+	Coverage            Coverage            `json:"coverage"`
+	Candidates          []Topic             `json:"candidates"`
+	Rankings            map[string][]string `json:"rankings"`
+	AssociationRankings map[string][]string `json:"association_rankings,omitempty"`
+	StopReasons         []string            `json:"stop_reasons"`
 }
 
 type TopicsResult struct {
@@ -124,7 +127,8 @@ func (in TopicsInput) options() (research.Options, *model.Issue) {
 	o := research.Options{
 		Scope:    model.Scope{Market: in.Market, Device: device, Match: "broad", Period: "rolling_30d"},
 		Rankings: in.Rankings, Priority: in.RankingPriority,
-		MaxDepth: cmp.Or(in.MaxDepth, 1), CandidateLimit: cmp.Or(in.CandidateLimit, 100), HistoryLimit: history,
+		IncludeAssociations: in.IncludeAssociations,
+		MaxDepth:            cmp.Or(in.MaxDepth, 1), CandidateLimit: cmp.Or(in.CandidateLimit, 100), HistoryLimit: history,
 		Rank: analysis.RankOptions{
 			MinVolume: in.MinVolume, MinGrowthPct: in.MinGrowthPct,
 			Compare: cmp.Or(in.Compare, "previous"), VolumeWeight: weight, ResultLimit: cmp.Or(in.ResultLimit, 10),
@@ -245,7 +249,7 @@ func (s TopicsService) TopicCandidates(ctx context.Context, l *budget.Ledger, in
 			out.Issues = append(out.Issues, issue)
 			return nil, batchStop(call, fail.Code)
 		}
-		if top.MissingRows {
+		if top.MissingResults || o.IncludeAssociations && top.MissingAssociations {
 			out.Issues = append(out.Issues, model.LookupIssue(model.Wordstat, model.MissingCount))
 		}
 		checked = true
@@ -312,12 +316,15 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 		StopReasons: result.Stops, Candidates: make([]Topic, 0, len(result.Rows)),
 		Coverage: Coverage{Found: result.Found, Admitted: len(result.Rows), HistoryAttempted: result.HistoryAttempted, RSSSelected: len(rss)},
 	}
-	ranks, details := analysis.Rank(result.Rows, o.Rank)
-	out.Rankings = make(map[string][]string)
-	for _, name := range o.Rankings {
-		out.Rankings[name] = ranks[name]
+	// Normalize scores and apply result_limit independently in each group.
+	ranks, details := rankTopics(result.Rows[:result.DirectCount], o)
+	out.Rankings = ranks
+	if o.IncludeAssociations {
+		related, assessments := rankTopics(result.Rows[result.DirectCount:], o)
+		out.AssociationRankings = related
+		maps.Copy(details, assessments)
 	}
-	for _, row := range result.Rows {
+	for i, row := range result.Rows {
 		origins := row.Origins
 		if origin, ok := rss[row.Key]; ok {
 			if _, userSeed := indices[row.Key]; !userSeed {
@@ -326,6 +333,9 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 			origins = append(origins, origin)
 		}
 		d := details[row.ID]
+		if i >= result.DirectCount {
+			d.Reasons = append(d.Reasons, "association_only")
+		}
 		if row.History == model.Ready {
 			out.Coverage.HistoryComplete++
 		}
@@ -378,6 +388,15 @@ func (out *TopicsResult) finishTopics(result research.Result, o research.Options
 			break
 		}
 	}
+}
+
+func rankTopics(rows []analysis.RankInput, o research.Options) (map[string][]string, map[string]analysis.Assessment) {
+	ranks, details := analysis.Rank(rows, o.Rank)
+	selected := make(map[string][]string, len(o.Rankings))
+	for _, name := range o.Rankings {
+		selected[name] = ranks[name]
+	}
+	return selected, details
 }
 
 func rounded(value *float64) *float64 {

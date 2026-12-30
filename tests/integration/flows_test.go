@@ -63,14 +63,16 @@ func compareVector(t *testing.T, got, want object) {
 			ids[c["id"]] = i
 			delete(c, "id")
 		}
-		lists, _ := result["rankings"].(object)
-		for _, list := range lists {
-			for i, id := range list.([]any) {
-				pos, ok := ids[id]
-				if !ok {
-					t.Fatalf("unknown ranked ID %v", id)
+		for _, field := range []string{"rankings", "association_rankings"} {
+			lists, _ := result[field].(object)
+			for _, list := range lists {
+				for i, id := range list.([]any) {
+					pos, ok := ids[id]
+					if !ok {
+						t.Fatalf("unknown ranked ID %v", id)
+					}
+					list.([]any)[i] = pos
 				}
-				list.([]any)[i] = pos
 			}
 		}
 	}
@@ -244,9 +246,9 @@ func TestPossiblyNewOverMCP(t *testing.T) {
 
 func TestEmergingRankingAndVolumeOnly(t *testing.T) {
 	s := testServer(t, vectorTransport(""), false)
-	args := object{"market": "RU", "seeds": []string{"интернет в турции"}, "rankings": []string{"overall"}, "volume_weight": 1, "max_depth": 1}
+	args := object{"market": "RU", "seeds": []string{"интернет в турции"}, "rankings": []string{"overall"}, "volume_weight": 1, "max_depth": 1, "include_associations": true}
 	out := rawCall(t, s, "topic_candidates", args)
-	if out["usage"].(object)["dynamics"] != 0.0 || len(out["rankings"].(object)["overall"].([]any)) != 2 {
+	if out["usage"].(object)["dynamics"] != 0.0 || len(out["rankings"].(object)["overall"].([]any)) != 1 || len(out["association_rankings"].(object)["overall"].([]any)) != 1 {
 		t.Fatal(out)
 	}
 	args["rankings"] = []string{"emerging"}
@@ -264,15 +266,21 @@ func TestUnrelatedTrendKeepsHistoryBudget(t *testing.T) {
 		}
 		return wordstat(r)
 	}, false)
-	out := rawCall(t, s, "topic_candidates", object{
-		"market": "RU", "seeds": []string{"интернет в турции"}, "include_google_trends": true,
-		"max_depth": 1, "history_limit": 2, "result_limit": 2, "budget_kopecks": 6,
-	})
-	usage, coverage := out["usage"].(object), out["coverage"].(object)
-	if out["status"] != "ok" || issueCode(out) != "literal_only" ||
-		usage["rss"] != float64(1) || coverage["rss_selected"] != float64(0) ||
-		usage["top"] != float64(1) || usage["dynamics"] != float64(2) {
-		t.Fatalf("unexpected trend selection or spending: %v, %v, %v", coverage, usage, out["issues"])
+	for _, include := range []bool{false, true} {
+		out := rawCall(t, s, "topic_candidates", object{
+			"market": "RU", "seeds": []string{"интернет в турции"}, "include_google_trends": true,
+			"include_associations": include, "max_depth": 1, "history_limit": 2, "result_limit": 2, "budget_kopecks": 6,
+		})
+		histories := 1.0
+		if include {
+			histories = 2
+		}
+		usage, coverage := out["usage"].(object), out["coverage"].(object)
+		if out["status"] != "ok" || issueCode(out) != "literal_only" ||
+			usage["rss"] != float64(1) || coverage["rss_selected"] != float64(0) ||
+			usage["top"] != float64(1) || usage["dynamics"] != histories {
+			t.Fatalf("unexpected trend selection or spending: %v, %v, %v", coverage, usage, out["issues"])
+		}
 	}
 }
 

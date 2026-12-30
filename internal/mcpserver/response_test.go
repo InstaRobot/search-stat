@@ -16,15 +16,17 @@ func TestTruncatedRankings(t *testing.T) {
 	out := service.TopicsResult{
 		Result: service.Result{Status: model.OK, Issues: []model.Issue{}, Usage: budget.Usage{PaidCalls: 2}},
 		TopicsData: &service.TopicsData{
-			Coverage:   service.Coverage{Found: 5, Admitted: 3, HistoryAttempted: 2, HistoryComplete: 2, Unverified: 1},
-			Candidates: []service.Topic{{ID: "a", History: model.Ready}, {ID: "b", History: model.Skipped}, {ID: "c", History: model.Ready, Phrase: strings.Repeat("я", 2000)}},
-			Rankings:   map[string][]string{"popular": {"c", "b", "a"}, "growing": {"c"}},
+			Coverage:            service.Coverage{Found: 5, Admitted: 3, HistoryAttempted: 2, HistoryComplete: 2, Unverified: 1},
+			Candidates:          []service.Topic{{ID: "a", History: model.Ready}, {ID: "b", History: model.Skipped}, {ID: "c", History: model.Ready, Phrase: strings.Repeat("я", 2000)}},
+			Rankings:            map[string][]string{"popular": {"a"}},
+			AssociationRankings: map[string][]string{"popular": {"c", "b"}, "growing": {"c"}},
 		},
 	}
 	data, status, err := encodeResult(out, 4096)
 	var got service.TopicsResult
 	if err != nil || json.Unmarshal(data, &got) != nil || status != model.Partial || got.Status != status || got.TopicsData == nil || len(got.Candidates) != 2 ||
-		!slices.Equal(got.Rankings["popular"], []string{"b", "a"}) || got.Rankings["growing"] == nil || len(got.Rankings["growing"]) != 0 ||
+		!slices.Equal(got.Rankings["popular"], []string{"a"}) || !slices.Equal(got.AssociationRankings["popular"], []string{"b"}) ||
+		got.AssociationRankings["growing"] == nil || len(got.AssociationRankings["growing"]) != 0 ||
 		got.Coverage != (service.Coverage{Found: 5, Admitted: 2, HistoryAttempted: 2, HistoryComplete: 1, Unverified: 1}) || got.Issues[0].Code != model.ResponseLimit || got.Usage.PaidCalls != 2 {
 		t.Fatalf("bad limited result: %s %v", data, err)
 	}

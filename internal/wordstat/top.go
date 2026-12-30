@@ -21,21 +21,28 @@ type TopRow struct {
 // Top is shared read-only within one Call. TotalCount is the demand for the
 // expression with its operators. Row counts are always broad.
 type Top struct {
-	Parent, Expression    string
-	TotalCount            *int64
-	MissingRows           bool
-	MissingParentCount    bool
-	Results, Associations []TopRow
+	Parent, Expression                  string
+	TotalCount                          *int64
+	MissingResults, MissingAssociations bool
+	MissingParentCount                  bool
+	Results, Associations               []TopRow
 }
 
 func (t *Top) AddIdeas(ideas *model.Candidates, scope model.Scope, depth int) {
-	add := func(rows []TopRow, kind model.OriginKind) {
-		for _, row := range rows {
-			ideas.Add(scope, row.Phrase, depth, model.Origin{Parent: &t.Parent, Kind: kind, Count: &row.Count})
-		}
+	t.AddResults(ideas, scope, depth)
+	t.AddAssociations(ideas, scope, depth)
+}
+
+func (t *Top) AddResults(ideas *model.Candidates, scope model.Scope, depth int) {
+	for _, row := range t.Results {
+		ideas.Add(scope, row.Phrase, depth, model.Origin{Parent: &t.Parent, Kind: model.Results, Count: &row.Count})
 	}
-	add(t.Results, model.Results)
-	add(t.Associations, model.Associations)
+}
+
+func (t *Top) AddAssociations(ideas *model.Candidates, scope model.Scope, depth int) {
+	for _, row := range t.Associations {
+		ideas.Add(scope, row.Phrase, depth, model.Origin{Parent: &t.Parent, Kind: model.Associations, Count: &row.Count})
+	}
 }
 
 type topLookup func() (*Top, *provider.Failure)
@@ -139,8 +146,9 @@ func parseTop(data []byte, parent, expr string) (*Top, *provider.Failure) {
 	}
 	top := &Top{
 		Parent: parent, Expression: expr, TotalCount: raw.TotalCount.value,
-		MissingRows: len(results) != len(raw.Results) || len(associations) != len(raw.Associations),
-		Results:     results, Associations: associations,
+		MissingResults:      len(results) != len(raw.Results),
+		MissingAssociations: len(associations) != len(raw.Associations),
+		Results:             results, Associations: associations,
 	}
 	if len(results) != len(raw.Results) {
 		scope := model.Scope{}
